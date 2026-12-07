@@ -1,0 +1,19 @@
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# PyInstaller build artifacts & binaries
+build/
+dist/
+*.exe
+
+# Local logs / scratch
+*.log
+test_out.txt
+test_err.txt
