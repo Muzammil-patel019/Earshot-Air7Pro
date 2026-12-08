@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 0, 0),
-    prodvers=(1, 0, 0, 0),
+    filevers=(2, 0, 0, 0),
+    prodvers=(2, 0, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,11 +17,11 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'RealmeBudsControl'),
             StringStruct(u'FileDescription', u'Realme Buds Air 7 Installer'),
-            StringStruct(u'FileVersion', u'1.0.0.0'),
+            StringStruct(u'FileVersion', u'2.0.0.0'),
             StringStruct(u'InternalName', u'Realme Buds Air 7 Setup'),
             StringStruct(u'OriginalFilename', u'Realme Buds Air 7 Setup.exe'),
             StringStruct(u'ProductName', u'Realme Buds Air 7 Setup'),
-            StringStruct(u'ProductVersion', u'1.0.0.0')
+            StringStruct(u'ProductVersion', u'2.0.0.0')
           ]
         )
       ]

@@ -58,11 +58,33 @@ class BluetoothTransport:
         self._current_mode = ANCMode.OFF
         self._battery_info = {"left": None, "right": None, "case": None}
         self._device_name = "realme Buds Air7"
+        self._controls = {
+            "gestures": {
+                ("left", "double"): 0x00,
+                ("left", "triple"): 0x00,
+                ("left", "hold"): 0x08,
+                ("right", "double"): 0x00,
+                ("right", "triple"): 0x00,
+                ("right", "hold"): 0x08,
+            },
+            "anc_cycle_mask": 0x07,
+            "in_ear": True,
+            "volume_enhancer": False,
+            "spatial_audio": False,
+            "game_mode": False,
+            "hi_res": False,
+        }
+        self._connections = {
+            "dual_enabled": True,
+            "devices": [],
+        }
 
         # Callbacks
         self.on_state_change: Optional[Callable[[bool, str], None]] = None
         self.on_mode_change: Optional[Callable[[ANCMode], None]] = None
         self.on_battery_change: Optional[Callable[[dict], None]] = None
+        self.on_controls_change: Optional[Callable[[dict], None]] = None
+        self.on_connections_change: Optional[Callable[[dict], None]] = None
 
         # Socket / Serial handle
         self._sock = None
@@ -278,6 +300,11 @@ class BluetoothTransport:
         time.sleep(0.3)
         self._send_raw(self.protocol.build_query_anc())
         self._send_raw(self.protocol.build_query_battery())
+        self._send_raw(self.protocol.build_query_gestures())
+        self._send_raw(self.protocol.build_query_anc_cycle())
+        self._send_raw(self.protocol.build_query_in_ear())
+        self._send_raw(self.protocol.build_query_volume_enhancer())
+        self._send_raw(self.protocol.build_query_dual_devices())
 
     def _read_loop(self):
         """Continually reads and parses frames from the active connection."""
@@ -332,6 +359,119 @@ class BluetoothTransport:
             print(f"[Transport] Battery updated: {self._battery_info}")
             if self.on_battery_change:
                 self.on_battery_change(self._battery_info)
+
+        # Handle device controls telemetry
+        ctrl_updated = False
+        if "gestures" in frame_info:
+            self._controls["gestures"].update(frame_info["gestures"])
+            ctrl_updated = True
+        if "anc_cycle_mask" in frame_info:
+            self._controls["anc_cycle_mask"] = frame_info["anc_cycle_mask"]
+            ctrl_updated = True
+        if "in_ear" in frame_info:
+            self._controls["in_ear"] = frame_info["in_ear"]
+            ctrl_updated = True
+        for k in ("volume_enhancer", "spatial_audio", "game_mode", "hi_res"):
+            if k in frame_info:
+                self._controls[k] = frame_info[k]
+                ctrl_updated = True
+        if ctrl_updated and self.on_controls_change:
+            self.on_controls_change({
+                "gestures": dict(self._controls["gestures"]),
+                "anc_cycle_mask": self._controls["anc_cycle_mask"],
+                "in_ear": self._controls["in_ear"],
+                "volume_enhancer": self._controls["volume_enhancer"],
+                "spatial_audio": self._controls["spatial_audio"],
+                "game_mode": self._controls["game_mode"],
+                "hi_res": self._controls["hi_res"],
+            })
+
+        conn_updated = False
+        if "dual_enabled" in frame_info:
+            self._connections["dual_enabled"] = frame_info["dual_enabled"]
+            conn_updated = True
+        if "dual_devices" in frame_info:
+            self._connections["devices"] = frame_info["dual_devices"]
+            conn_updated = True
+        if conn_updated and self.on_connections_change:
+            self.on_connections_change({
+                "dual_enabled": self._connections["dual_enabled"],
+                "devices": list(self._connections["devices"]),
+            })
+
+    def set_gesture(self, side: str, gesture: str, action: int) -> bool:
+        pkt = self.protocol.build_set_gesture(side, gesture, action)
+        if self._send_raw(pkt):
+            self._controls["gestures"][(side, gesture)] = action
+            return True
+        return False
+
+    def set_anc_cycle_mask(self, mask: int) -> bool:
+        pkt = self.protocol.build_set_anc_cycle(mask)
+        if self._send_raw(pkt):
+            self._controls["anc_cycle_mask"] = mask & 0x07
+            return True
+        return False
+
+    def set_in_ear_detection(self, enabled: bool) -> bool:
+        pkt = self.protocol.build_set_in_ear(enabled)
+        if self._send_raw(pkt):
+            self._controls["in_ear"] = enabled
+            return True
+        return False
+
+    def set_volume_enhancer(self, enabled: bool) -> bool:
+        pkt = self.protocol.build_set_volume_enhancer(enabled)
+        if self._send_raw(pkt):
+            self._controls["volume_enhancer"] = enabled
+            return True
+        return False
+
+    def set_spatial_audio(self, enabled: bool) -> bool:
+        pkt = self.protocol.build_set_feature(self.protocol.FEATURE_SPATIAL_AUDIO, enabled)
+        if self._send_raw(pkt):
+            self._controls["spatial_audio"] = enabled
+            return True
+        return False
+
+    def set_game_mode(self, enabled: bool) -> bool:
+        pkt = self.protocol.build_set_feature(self.protocol.FEATURE_GAME_MODE, enabled)
+        if self._send_raw(pkt):
+            self._controls["game_mode"] = enabled
+            return True
+        return False
+
+    def set_hi_res(self, enabled: bool) -> bool:
+        pkt = self.protocol.build_set_feature(self.protocol.FEATURE_HI_RES, enabled)
+        if self._send_raw(pkt):
+            self._controls["hi_res"] = enabled
+            return True
+        return False
+
+    def set_dual_connection(self, enabled: bool) -> bool:
+        pkt = self.protocol.build_set_dual_connection(enabled)
+        if self._send_raw(pkt):
+            self._connections["dual_enabled"] = enabled
+            return True
+        return False
+
+    def refresh_dual_devices(self) -> bool:
+        if not self._connected:
+            return False
+        ok1 = self._send_raw(self.protocol.build_query_in_ear())
+        ok2 = self._send_raw(self.protocol.build_query_dual_devices())
+        return ok1 or ok2
+
+    def device_action(self, mac_raw: bytes, action: int) -> bool:
+        pkt = self.protocol.build_device_action(mac_raw, action)
+        if self._send_raw(pkt):
+            def _requery():
+                time.sleep(0.5)
+                if self._connected:
+                    self._send_raw(self.protocol.build_query_dual_devices())
+            threading.Thread(target=_requery, daemon=True).start()
+            return True
+        return False
 
     def set_anc_mode(self, mode: ANCMode) -> bool:
         """Sends command to change ANC mode."""

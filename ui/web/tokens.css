@@ -1,0 +1,154 @@
+/*
+ * Design Tokens — realme Buds Air 7 (Flat, Minimal, Precise)
+ * Local circular geometric sans-serif variable fonts (only 3):
+ *   1) Outfit (Display & Large Numerals)
+ *   2) Plus Jakarta Sans (Body & Controls)
+ *   3) DM Sans (Badges, Hints & Tabular Readouts)
+ */
+
+@font-face {
+  font-family: "Outfit";
+  src: url("fonts/Outfit-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("fonts/PlusJakartaSans-Variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DM Sans";
+  src: url("fonts/DMSans-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Typography (3 circular sans-serif fonts only) */
+  --font-display: "Outfit", sans-serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "DM Sans", sans-serif;
+  --text-hero: clamp(28px, 2.3vw, 36px);
+  --text-title: clamp(18px, 1.3vw, 22px);
+  --text-sub: 15px;
+  --text-body: 14px;
+  --text-sec: 13px;
+  --text-label: 11px;
+
+  /* 8px Grid */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --page-pad: 24px;
+  --card-pad: 24px;
+  --card-gap: 16px;
+  --content-max: 1100px;
+
+  /* Radii */
+  --radius-card: 24px;
+  --radius-nested: 32px;
+  --radius-charging: 36px;
+  --radius-control: 12px;
+  --radius-squircle: 14px;
+  --radius-pill: 999px;
+
+  /* Sidebar */
+  --sidebar-w-expanded: 260px;
+  --sidebar-w-collapsed: 64px;
+  --nav-item-h: 44px;
+
+  /* Motion */
+  --dur-fast: 120ms;
+  --dur-out: 140ms;
+  --dur-in: 220ms;
+  --dur-slide: 240ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --stagger-step: 28ms;
+
+  /* Accents (used sparingly, never decorative) */
+  --blue: #3B7BF6;
+  --sky: #5B9BF5;
+  --red: #FF3B3B;
+  --amber: #FBAF1C;
+  --cyan: #4FD8FF;
+  --indigo: #4B3FE0;
+  --indigo-deep: #1B1470;
+
+  /* Dark Theme (Default) */
+  --bg: #0B0C10;
+  --sidebar-bg: #0B0C10;
+  --surface-1: #111216;
+  --surface-2: #1C1C1E;
+  --surface-3: #272727;
+  --selection: #1C1C1E;
+  --icon-tile: #272727;
+  --tile-shadow: none;
+  --border: #23252B;
+  --divider: #26272C;
+  --track: #2A2A2C;
+  --pill-grey: #4A4A4A;
+  --text: #FFFFFF;
+  --text-2: #A0A3AB;
+  --text-3: #6B6E76;
+  --thumb: #D9D9DE;
+  --active-thumb: #F2F2F4;
+  --active-thumb-text: #111111;
+  --btn-primary-bg: #F2F2F4;
+  --btn-primary-fg: #111111;
+  --btn-secondary-bg: #4A4A4A;
+  --btn-secondary-fg: #FFFFFF;
+  --arc-case: #FFFFFF;
+  --popover-bg: #16171C;
+}
+
+/* Light Theme (Ref 1 / Ref 7) */
+:root[data-theme="light"] {
+  --bg: #ECECEC;
+  --sidebar-bg: #FAFAFA;
+  --surface-1: #FAFAFA;
+  --surface-2: #FFFFFF;
+  --surface-3: #F2F2F2;
+  --selection: #F2F2F2;
+  --icon-tile: #FFFFFF;
+  --tile-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  --border: #E4E4E4;
+  --divider: #EAEAEA;
+  --track: #E2E2E6;
+  --pill-grey: #DCDCE0;
+  --text: #111111;
+  --text-2: #6F7276;
+  --text-3: #9A9DA2;
+  --thumb: #FFFFFF;
+  --active-thumb: #FFFFFF;
+  --active-thumb-text: #111111;
+  --btn-primary-bg: #111111;
+  --btn-primary-fg: #FFFFFF;
+  --btn-secondary-bg: #E4E4E7;
+  --btn-secondary-fg: #111111;
+  --arc-case: #111111;
+  --popover-bg: #FFFFFF;
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --content-max: 1200px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-out: 0ms;
+    --dur-in: 0ms;
+    --dur-slide: 0ms;
+    --stagger-step: 0ms;
+  }
+}

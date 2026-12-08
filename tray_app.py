@@ -5,6 +5,8 @@ Maintains persistent taskbar tray presence with 1-click mode switching.
 
 import os
 import sys
+import ctypes
+from ctypes import wintypes
 import pystray
 from pystray import MenuItem as item, Menu
 from PIL import Image
@@ -12,17 +14,40 @@ from typing import Callable, Optional
 
 from buds_protocol import ANCMode
 
+
+class _CustomTrayIcon(pystray.Icon):
+    """Custom pystray Icon that routes right-click to a themed tkinter flyout."""
+
+    def __init__(self, *args, on_right_click: Optional[Callable[[int, int], None]] = None, **kwargs):
+        self._on_right_click = on_right_click
+        super().__init__(*args, **kwargs)
+
+    def _on_notify(self, wparam, lparam):
+        if lparam == 0x0202:  # WM_LBUTTONUP
+            self()
+        elif lparam == 0x0205 and self._on_right_click:  # WM_RBUTTONUP
+            if getattr(self, "_hwnd", None):
+                ctypes.windll.user32.SetForegroundWindow(self._hwnd)
+            pt = wintypes.POINT()
+            ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+            self._on_right_click(pt.x, pt.y)
+        else:
+            super()._on_notify(wparam, lparam)
+
+
 class BudsTray:
     def __init__(self, 
                  on_mode_select: Callable[[ANCMode], None],
                  on_show_gui: Callable[[], None],
                  on_reconnect: Callable[[], None],
-                 on_exit: Callable[[], None]):
+                 on_exit: Callable[[], None],
+                 on_show_menu: Optional[Callable[[int, int], None]] = None):
         
         self.on_mode_select = on_mode_select
         self.on_show_gui = on_show_gui
         self.on_reconnect = on_reconnect
         self.on_exit = on_exit
+        self.on_show_menu = on_show_menu
 
         self._current_mode = ANCMode.OFF
         self._is_connected = False
@@ -97,11 +122,12 @@ class BudsTray:
         )
 
     def _init_tray(self):
-        self._icon = pystray.Icon(
+        self._icon = _CustomTrayIcon(
             name="RealmeBudsControl",
             icon=self._get_current_image(),
             title=f"{self._device_name} - Buds Controller",
-            menu=self._build_menu()
+            menu=Menu(item("Open Dashboard", self.on_show_gui, default=True)),
+            on_right_click=self.on_show_menu,
         )
 
     def update_state(self, connected: bool, mode: ANCMode):
@@ -111,7 +137,6 @@ class BudsTray:
             self._icon.icon = self._get_current_image()
             mode_lbl = mode.label if connected else "Disconnected"
             self._icon.title = f"{self._device_name} ({mode_lbl})"
-            self._icon.menu = self._build_menu()
 
     def notify(self, title: str, message: str):
         if self._icon:

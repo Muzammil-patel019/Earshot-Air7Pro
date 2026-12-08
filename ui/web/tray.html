@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sound control</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: var(--font-sans); font-size: 13px;
+      color: var(--text); background: var(--bg);
+      user-select: none; -webkit-font-smoothing: antialiased;
+    }
+    .flyout {
+      height: 100%; padding: 12px;
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 2px 6px 8px; border-bottom: 1px solid var(--divider);
+      font-size: 12px; color: var(--text-2);
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--text-3); }
+    .dot.on { background: var(--blue); }
+    .row {
+      position: relative; display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; border-radius: 10px; cursor: pointer;
+      color: var(--text-2); transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    .row:hover { background: var(--selection); color: var(--text); }
+    .row.active {
+      background: var(--selection); color: var(--text); font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .row.active::before {
+      content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 3px;
+      border-radius: 999px; background: var(--blue);
+    }
+    .check { color: var(--blue); font-family: var(--font-mono); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="flyout">
+    <div class="hdr">
+      <span style="font-weight:600;color:var(--text);">Sound control</span>
+      <span><span id="dot" class="dot"></span><span id="conn" class="mono">Offline</span></span>
+    </div>
+    <div id="list" style="display:flex;flex-direction:column;gap:2px;"></div>
+  </div>
+  <script>
+    const MODES = [
+      ["ANC_SMART", "ANC • Smart"],
+      ["ANC_MAX", "ANC • Max"],
+      ["ANC_MODERATE", "ANC • Moderate"],
+      ["ANC_MILD", "ANC • Mild"],
+      ["TRANSPARENCY", "Transparency"],
+      ["OFF", "Off"],
+    ];
+    let state = { connected: false, ancMode: "OFF" };
+
+    function render() {
+      document.getElementById("dot").classList.toggle("on", state.connected);
+      document.getElementById("conn").textContent = state.connected ? "Connected" : "Offline";
+      const list = document.getElementById("list");
+      list.innerHTML = "";
+      MODES.forEach(([key, label]) => {
+        const active = state.connected && state.ancMode === key;
+        const row = document.createElement("div");
+        row.className = "row" + (active ? " active" : "");
+        row.innerHTML = `<span>${label}</span><span class="check">${active ? "✓" : ""}</span>`;
+        row.addEventListener("click", () => window.pywebview?.api?.tray_select_mode(key));
+        list.appendChild(row);
+      });
+    }
+
+    window.__trayUpdate = (patch) => {
+      if (patch.theme) {
+        document.documentElement.setAttribute("data-theme", patch.theme.mode === "Light" ? "light" : "dark");
+        if (patch.theme.accentHex) document.documentElement.style.setProperty("--blue", patch.theme.accentHex);
+      }
+      if ("connected" in patch) state.connected = !!patch.connected;
+      if ("ancMode" in patch) state.ancMode = patch.ancMode;
+      render();
+    };
+
+    window.addEventListener("blur", () => window.pywebview?.api?.tray_hide(true));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") window.pywebview?.api?.tray_hide(false);
+    });
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>realme Buds Air 7</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar (Ref 1: 260px expanded / 64px rail) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <button id="btn-hamburger" class="squircle-btn" title="Toggle navigation" aria-label="Toggle navigation">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+        </button>
+        <span class="sidebar-brand">realme Buds</span>
+      </div>
+
+      <div id="device-chip" class="device-chip" title="Go to Home">
+        <img class="device-thumb" src="hero_buds.png" alt="Buds" />
+        <div class="device-chip-meta">
+          <div id="sidebar-device-name" class="device-chip-name">realme Buds Air 7</div>
+          <div class="device-chip-status">
+            <span id="sidebar-dot" class="status-dot"></span>
+            <span id="sidebar-status-txt">Disconnected</span>
+          </div>
+        </div>
+      </div>
+
+      <nav id="nav-scroll" class="nav-scroll">
+        <div id="nav-highlight" class="nav-highlight"></div>
+
+        <div class="nav-group-label">Device</div>
+        <button class="nav-item active" data-page="home" data-tip="Home">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+            </svg>
+          </span>
+          <span class="nav-label">Home</span>
+        </button>
+
+        <div class="nav-group-label">Settings</div>
+        <button class="nav-item" data-page="noise_control" data-tip="Sound control">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 12a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm0 2c-3.5 0-6.5 1.8-7 4.5h14c-.5-2.7-3.5-4.5-7-4.5Z"/>
+              <path d="M5.5 9a6.5 6.5 0 0 1 13 0"/>
+            </svg>
+          </span>
+          <span class="nav-label">Sound control</span>
+        </button>
+
+        <div class="nav-tree">
+          <button class="nav-sub-item" data-jump-page="noise_control" data-jump-sec="sec-anc">Noise mode</button>
+          <button class="nav-sub-item" data-jump-page="noise_control" data-jump-sec="sec-effects">Sound effects</button>
+        </div>
+
+        <button class="nav-item" data-page="equalizer" data-tip="Equalizer">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 4v16M12 4v16M18 4v16M4 14h4M10 9h4M16 15h4"/>
+            </svg>
+          </span>
+          <span class="nav-label">Equalizer</span>
+        </button>
+
+        <button class="nav-item" data-page="device_controls" data-tip="Device controls">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11V6a2 2 0 1 1 4 0v5m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v5.5A5.5 5.5 0 0 1 13.5 22h-1A5.5 5.5 0 0 1 7 16.5V13a1.5 1.5 0 0 1 2-1.41"/>
+            </svg>
+          </span>
+          <span class="nav-label">Device controls</span>
+        </button>
+
+        <button class="nav-item" data-page="connections" data-tip="Connections">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m7 7 10 10-5 5V2l5 5L7 17"/>
+            </svg>
+            <span id="nav-dot-badge" class="nav-dot-badge"></span>
+          </span>
+          <span class="nav-label">Connections</span>
+          <span id="nav-conn-badge" class="nav-badge-pill" style="display:none">0</span>
+        </button>
+
+        <button class="nav-item" data-page="app_settings" data-tip="App settings">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/>
+            </svg>
+          </span>
+          <span class="nav-label">App settings</span>
+        </button>
+
+        <div class="nav-spacer"></div>
+        <div class="nav-divider"></div>
+        <div class="nav-group-label">Info</div>
+
+        <button class="nav-item" data-page="device_details" data-tip="Device details">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 16v-4M12 8h.01"/>
+            </svg>
+          </span>
+          <span class="nav-label">Device details</span>
+        </button>
+
+        <button class="nav-item" data-page="about" data-tip="About">
+          <span class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/>
+              <path d="m9.5 12 2 2 3.5-4"/>
+            </svg>
+          </span>
+          <span class="nav-label">About</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Main Area -->
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <h1 id="topbar-title" class="topbar-title">realme Buds Air 7</h1>
+          <div class="topbar-actions">
+            <button id="btn-rename" class="squircle-btn" style="width:auto;padding:0 14px;gap:8px;" title="Edit device name">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+              </svg>
+              <span style="font-size:13px;font-weight:500;">Rename</span>
+            </button>
+            <button id="btn-reconnect" class="squircle-btn" style="width:auto;padding:0 14px;gap:8px;" title="Reconnect earbuds">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/>
+              </svg>
+              <span style="font-size:13px;font-weight:500;">Reconnect</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div id="page-stage" class="page-stage">
+        <!-- 1. HOME (Ref 3, Ref 5, Ref 6) -->
+        <section id="page-home" class="page is-active">
+          <div class="stack">
+            <!-- Clean Non-Repeated Device & Battery Summary Card -->
+            <div class="card stagger-item" style="--i:0">
+              <div class="summary-header">
+                <div class="summary-id">
+                  <span class="icon-tile-40">
+                    <img src="hero_buds.png" alt="Buds" style="width:26px;height:26px;object-fit:contain;" />
+                  </span>
+                  <div>
+                    <div id="home-device-name" class="card-title">realme Buds Air 7</div>
+                    <div id="home-conn-sub" class="card-subtitle mono">OPOv1 RFCOMM</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span id="home-anc-val" class="mono-badge">Off</span>
+                  <span id="home-conn-badge" class="mono-badge">Offline</span>
+                </div>
+              </div>
+
+              <div class="hairline"></div>
+
+              <div class="grid-3">
+                <div class="batt-tile">
+                  <div class="batt-tile-top">
+                    <span class="stat-cell-label">Left earbud</span>
+                    <span class="legend-dot" style="background:var(--sky);"></span>
+                  </div>
+                  <div class="batt-tile-mid">
+                    <div id="batt-left-val" class="stat-cell-val muted">Not available</div>
+                    <span id="batt-left-chg" class="mono" style="font-size:12px;color:var(--cyan);"></span>
+                  </div>
+                  <div id="meter-left" class="batt-meter"></div>
+                </div>
+
+                <div class="batt-tile">
+                  <div class="batt-tile-top">
+                    <span class="stat-cell-label">Right earbud</span>
+                    <span class="legend-dot" style="background:var(--amber);"></span>
+                  </div>
+                  <div class="batt-tile-mid">
+                    <div id="batt-right-val" class="stat-cell-val muted">Not available</div>
+                    <span id="batt-right-chg" class="mono" style="font-size:12px;color:var(--cyan);"></span>
+                  </div>
+                  <div id="meter-right" class="batt-meter"></div>
+                </div>
+
+                <div class="batt-tile">
+                  <div class="batt-tile-top">
+                    <span class="stat-cell-label">Charging case</span>
+                    <span class="legend-dot" style="background:var(--arc-case);"></span>
+                  </div>
+                  <div class="batt-tile-mid">
+                    <div id="batt-case-val" class="stat-cell-val muted">Not available</div>
+                    <span id="batt-case-chg" class="mono" style="font-size:12px;color:var(--cyan);"></span>
+                  </div>
+                  <div id="meter-case" class="batt-meter"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Ref 6 Charging Widget (shown only while charging) -->
+            <div id="charging-card" class="charging-card stagger-item" style="--i:1;display:none;">
+              <div class="charging-top">
+                <div class="charging-title">
+                  <svg class="bolt-glow" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M13 2 4 14h7l-1 8 10-12h-7z"/>
+                  </svg>
+                  <span>Charging...</span>
+                </div>
+                <span id="charging-target" class="mono" style="font-size:13px;color:#A0A3AB;">realme Buds Air 7</span>
+              </div>
+              <div class="charging-mid">
+                <span id="charging-pct" class="charging-pct">0%</span>
+                <span class="mono" style="font-size:13px;color:#A0A3AB;">Active charge</span>
+              </div>
+              <div id="charging-meter" class="charging-meter"></div>
+            </div>
+
+            <!-- Ref 3 Segmented Progress Card -->
+            <div class="card stagger-item" style="--i:2">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Active charge level</div>
+                  <div class="card-subtitle">Combined earbud readiness</div>
+                </div>
+                <span id="home-avg-badge" class="mono-badge">↑ --</span>
+              </div>
+              <div class="hairline"></div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;">
+                <span id="home-avg-val" class="stat-cell-val" style="font-size:34px;">--</span>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn-secondary" data-goto="noise_control">Sound control</button>
+                  <button class="btn-primary" data-goto="equalizer">Equalizer →</button>
+                </div>
+              </div>
+              <div id="home-seg-bars" class="seg-bars"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. SOUND CONTROL (Ref 2 + Ref 4) -->
+        <section id="page-noise_control" class="page">
+          <div class="stack">
+            <div id="sec-anc" class="card stagger-item" style="--i:0">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Noise control mode</div>
+                  <div class="card-subtitle">Switch active noise cancellation, transparency, or off</div>
+                </div>
+                <span id="nc-mode-badge" class="mono-badge">Off</span>
+              </div>
+              <div style="margin-top:16px;">
+                <div class="segmented" id="nc-segmented">
+                  <div id="nc-thumb" class="segmented-thumb"></div>
+                  <button class="segmented-btn" data-nc-group="cancelling">Cancelling</button>
+                  <button class="segmented-btn" data-nc-group="transparency">Transparency</button>
+                  <button class="segmented-btn active" data-nc-group="off">Off</button>
+                </div>
+              </div>
+
+              <div class="hairline"></div>
+
+              <div class="section-label" style="margin-bottom:12px;">Cancellation strength</div>
+              <div id="nc-strength-wrap" class="meter-box">
+                <div class="meter-head">
+                  <span id="nc-strength-big" class="meter-big">Max</span>
+                  <span id="nc-strength-sub" class="mono" style="font-size:12px;color:var(--text-2);">DEEP -50DB</span>
+                </div>
+                <div id="nc-strength-meter" class="meter-bar-32" title="Click to set cancellation strength"></div>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;">
+                  <button class="btn-secondary stepper-lvl" data-anc-level="ANC_MILD">Mild</button>
+                  <button class="btn-secondary stepper-lvl" data-anc-level="ANC_MODERATE">Moderate</button>
+                  <button class="btn-secondary stepper-lvl" data-anc-level="ANC_MAX">Max</button>
+                  <button class="btn-secondary stepper-lvl" data-anc-level="ANC_SMART">Smart</button>
+                </div>
+              </div>
+
+              <div class="hairline"></div>
+
+              <div class="row-item">
+                <div>
+                  <div class="row-title">Volume enhancer</div>
+                  <div class="row-hint">Further increase the maximum volume output</div>
+                </div>
+                <button id="sw-vol-enhancer" class="pill-switch" role="switch" aria-checked="false"></button>
+              </div>
+            </div>
+
+            <div id="sec-effects" class="grid-3">
+              <div class="card stagger-item" style="--i:1">
+                <div class="section-label" style="margin-bottom:10px;">Spatial</div>
+                <div class="row-item" style="padding:0;">
+                  <div>
+                    <div class="row-title">Surround sound</div>
+                    <div id="lbl-spatial-state" class="row-hint">Off</div>
+                  </div>
+                  <button id="sw-spatial" class="pill-switch" role="switch" aria-checked="false"></button>
+                </div>
+              </div>
+
+              <div class="card stagger-item" style="--i:2">
+                <div class="section-label" style="margin-bottom:10px;">Latency</div>
+                <div class="row-item" style="padding:0;">
+                  <div>
+                    <div class="row-title">Game mode</div>
+                    <div id="lbl-game-state" class="row-hint">Off</div>
+                  </div>
+                  <button id="sw-game-mode" class="pill-switch" role="switch" aria-checked="false"></button>
+                </div>
+              </div>
+
+              <div class="card stagger-item" style="--i:3">
+                <div class="section-label" style="margin-bottom:10px;">Codec</div>
+                <div class="row-item" style="padding:0;">
+                  <div>
+                    <div class="row-title">High-definition audio</div>
+                    <div id="lbl-hires-state" class="row-hint">Off</div>
+                  </div>
+                  <button id="sw-hi-res" class="pill-switch" role="switch" aria-checked="false"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. EQUALIZER (Ref 2) -->
+        <section id="page-equalizer" class="page">
+          <div class="stack">
+            <div class="card stagger-item" style="--i:0">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Presets</div>
+                  <div id="eq-apo-status" class="card-subtitle mono">Checking Equalizer APO...</div>
+                </div>
+                <button id="btn-eq-reset" class="btn-tertiary">Reset flat</button>
+              </div>
+              <div id="eq-presets" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;"></div>
+            </div>
+
+            <div class="card stagger-item" style="--i:1">
+              <div class="section-label" style="margin-bottom:14px;">6-band GraphicEQ (-6.0 dB to +6.0 dB)</div>
+              <div id="eq-bands" class="eq-grid-2"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. DEVICE CONTROLS -->
+        <section id="page-device_controls" class="page">
+          <div class="stack">
+            <div class="card stagger-item touch-controls-card" style="--i:0">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+                <div class="section-label">Touch controls</div>
+                <span style="font-size:11px;font-weight:600;color:var(--red);">Experimental</span>
+              </div>
+              <div class="grid-2 touch-controls-grid">
+                <div class="nested-panel touch-card">
+                  <div class="card-title" style="margin-bottom:8px;">Left earbud</div>
+                  <div class="row-item touch-row clickable" data-gesture-side="left" data-gesture-key="double">
+                    <div class="row-label-block"><div class="row-title">Double-tap</div><div id="val-left-double" class="row-hint">None</div></div>
+                    <div class="select-mount" id="select-left-double"></div>
+                  </div>
+                  <div class="hairline" style="margin:4px 0;"></div>
+                  <div class="row-item touch-row clickable" data-gesture-side="left" data-gesture-key="triple">
+                    <div class="row-label-block"><div class="row-title">Triple-tap</div><div id="val-left-triple" class="row-hint">None</div></div>
+                    <div class="select-mount" id="select-left-triple"></div>
+                  </div>
+                  <div class="hairline" style="margin:4px 0;"></div>
+                  <div class="row-item touch-row clickable" data-gesture-side="left" data-gesture-key="hold">
+                    <div class="row-label-block"><div class="row-title">Touch and hold</div><div id="val-left-hold" class="row-hint">Switch noise control modes</div></div>
+                    <div class="select-mount" id="select-left-hold"></div>
+                  </div>
+                </div>
+
+                <div class="nested-panel touch-card">
+                  <div class="card-title" style="margin-bottom:8px;">Right earbud</div>
+                  <div class="row-item touch-row clickable" data-gesture-side="right" data-gesture-key="double">
+                    <div class="row-label-block"><div class="row-title">Double-tap</div><div id="val-right-double" class="row-hint">None</div></div>
+                    <div class="select-mount" id="select-right-double"></div>
+                  </div>
+                  <div class="hairline" style="margin:4px 0;"></div>
+                  <div class="row-item touch-row clickable" data-gesture-side="right" data-gesture-key="triple">
+                    <div class="row-label-block"><div class="row-title">Triple-tap</div><div id="val-right-triple" class="row-hint">None</div></div>
+                    <div class="select-mount" id="select-right-triple"></div>
+                  </div>
+                  <div class="hairline" style="margin:4px 0;"></div>
+                  <div class="row-item touch-row clickable" data-gesture-side="right" data-gesture-key="hold">
+                    <div class="row-label-block"><div class="row-title">Touch and hold</div><div id="val-right-hold" class="row-hint">Switch noise control modes</div></div>
+                    <div class="select-mount" id="select-right-hold"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card stagger-item" style="--i:1">
+              <div class="row-item" style="padding:0;">
+                <div>
+                  <div class="row-title">Auto play/pause</div>
+                  <div class="row-hint">Pause playback when either earbud is removed</div>
+                </div>
+                <button id="sw-in-ear" class="pill-switch on" role="switch" aria-checked="true"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. CONNECTIONS (Ref 2) -->
+        <section id="page-connections" class="page">
+          <div class="stack">
+            <div class="card stagger-item" style="--i:0">
+              <div class="row-item" style="padding:0;">
+                <div>
+                  <div class="row-title">Dual-device connection</div>
+                  <div class="row-hint">Stay connected to two devices simultaneously</div>
+                </div>
+                <button id="sw-dual" class="pill-switch on" role="switch" aria-checked="true"></button>
+              </div>
+            </div>
+
+            <div class="card stagger-item" style="--i:1">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Paired devices</div>
+                  <div class="card-subtitle">Live Bluetooth hosts reported by earbuds</div>
+                </div>
+                <button id="btn-refresh-conns" class="btn-secondary">Refresh</button>
+              </div>
+              <div class="hairline"></div>
+              <div id="connections-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. APP SETTINGS -->
+        <section id="page-app_settings" class="page">
+          <div class="stack">
+            <div class="card stagger-item" style="--i:0">
+              <div class="section-label" style="margin-bottom:12px;">Appearance</div>
+              <div class="row-item" style="padding:4px 0 12px;">
+                <div>
+                  <div class="row-title">Theme</div>
+                  <div id="settings-theme-val" class="row-hint">Auto (Windows)</div>
+                </div>
+              </div>
+              <div class="segmented" id="theme-segmented">
+                <div id="theme-thumb" class="segmented-thumb"></div>
+                <button class="segmented-btn active" data-theme-mode="auto">Auto</button>
+                <button class="segmented-btn" data-theme-mode="dark">Dark</button>
+                <button class="segmented-btn" data-theme-mode="light">Light</button>
+              </div>
+            </div>
+
+            <div class="card stagger-item" style="--i:1">
+              <div class="section-label" style="margin-bottom:8px;">Startup &amp; Window</div>
+              <div class="row-item">
+                <div>
+                  <div class="row-title">Start with Windows</div>
+                  <div class="row-hint">Launch in system tray on sign-in</div>
+                </div>
+                <button id="sw-startup" class="pill-switch" role="switch" aria-checked="false"></button>
+              </div>
+              <div class="hairline" style="margin:8px 0;"></div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:8px;">
+                <button id="btn-hide-tray" class="btn-secondary">Hide to Tray</button>
+                <button id="btn-settings-reconnect" class="btn-secondary">Reconnect Earbuds</button>
+                <button id="btn-exit-app" class="btn-primary">Exit App</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. DEVICE DETAILS -->
+        <section id="page-device_details" class="page">
+          <div class="stack">
+            <div class="card stagger-item" style="--i:0">
+              <div class="section-label" style="margin-bottom:10px;">Hardware &amp; Protocol</div>
+              <div class="row-item"><span class="row-title">Model</span><span id="details-name" class="mono-badge">realme Buds Air 7</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title">Status</span><span id="details-status" class="mono-badge">Disconnected</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title">Firmware</span><span class="mono-badge">1.1.0.66</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title">Protocol</span><span class="mono" style="color:var(--text-2);">OPOv1 RFCOMM</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title" style="white-space:nowrap;">Control UUID</span><span class="mono" style="color:var(--text-2);text-align:right;word-break:break-word;">0000079A-D102-11E1-9B23-00025B00A5A5</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. ABOUT -->
+        <section id="page-about" class="page">
+          <div class="stack">
+            <div class="card stagger-item" style="--i:0">
+              <div class="section-label" style="margin-bottom:10px;">Application</div>
+              <div class="row-item"><span class="row-title">App Name</span><span class="mono-badge">Realme Buds Air 7</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title">Version</span><span class="mono-badge">2.0.0</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title">Interface</span><span class="mono" style="color:var(--text-2);">pywebview • WebView2</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title">Equalizer</span><span id="about-eq-apo" class="mono-badge">Equalizer APO</span></div>
+              <div class="hairline" style="margin:4px 0;"></div>
+              <div class="row-item"><span class="row-title">System Tray</span><span class="mono-badge ok">Active</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="rail-tooltip" class="rail-tooltip" role="tooltip"></div>
+  <div id="select-portal"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <div id="rename-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="card-title">Edit device name</div>
+      <input id="rename-input" class="input-pill" type="text" maxlength="32" />
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="rename-cancel" class="btn-secondary">Cancel</button>
+        <button id="rename-save" class="btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

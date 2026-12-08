@@ -1,4 +1,4 @@
-"""
+r"""
 Windows Installer Wizard for Realme Buds Air 7.
 Installs to %LocalAppData%\Programs\Realme Buds Air 7, creates Start Menu & Desktop shortcuts,
 and registers in Windows Installed Apps with a clean uninstaller.
@@ -137,7 +137,7 @@ class SetupWizard(tk.Tk):
 
     def _build_page_options(self):
         self._clear()
-        self._build_header("Version 1.0.0 • Windows Installer")
+        self._build_header("Version 2.0.0 • Windows Installer")
 
         box = tk.Frame(
             self,
@@ -292,7 +292,7 @@ class SetupWizard(tk.Tk):
             uninst_key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RealmeBudsAir7"
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, uninst_key) as k:
                 winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Realme Buds Air 7")
-                winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, "1.0.0")
+                winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, "2.0.0")
                 winreg.SetValueEx(k, "Publisher", 0, winreg.REG_SZ, "RealmeBudsControl")
                 winreg.SetValueEx(k, "DisplayIcon", 0, winreg.REG_SZ, ico_dst)
                 winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, self.install_dir)

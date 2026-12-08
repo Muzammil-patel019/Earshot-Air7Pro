@@ -1,556 +1,652 @@
 """
-Responsive, High-DPI Main Window Coordinator for Realme Buds Air 7.
-Uses a 2-column root grid (Sidebar + Scrollable Content), debounced <Configure>
-breakpoint manager (wide / medium / narrow), and persistent window state.
+Windows 11 Glass & Motion GUI powered by pywebview (Edge WebView2) + plain HTML/CSS/JS.
+Preserves the exact public API expected by app.py while keeping Bluetooth/RFCOMM,
+protocol, tray, and installer logic completely separate.
 """
 
+import ctypes
+from ctypes import wintypes
+import json
 import os
 import sys
-import time
-import queue
-import ctypes
 import threading
-from typing import Callable, Optional
-import customtkinter as ctk
+import time
+import winreg
+from typing import Callable, Dict, Optional
+
+import webview
 
 from buds_protocol import ANCMode
-from ui.theme import get_windows_theme, apply_windows_dwm_style, set_dwm_backdrop
-from ui.scroll_container import ScrollContainer
-from ui.layout import (
-    DEFAULT_WIDTH,
-    DEFAULT_HEIGHT,
-    MIN_WIDTH,
-    MIN_HEIGHT,
-    LayoutManager,
-    WindowStateStore,
-    get_breakpoint,
-)
-from ui.sidebar import Sidebar, DEBUG_PERF
-from ui.router import PageRouter
-from ui.pages.header import ContentHeader
-from ui.pages.home_page import HomePage
-from ui.pages.noise_control_page import NoiseControlPage
-from ui.pages.equalizer_page import EqualizerPage
-from ui.pages.app_settings_page import AppSettingsPage
-from ui.pages.placeholders import PlaceholderPage, InfoListPage
-
-ctk.set_default_color_theme("blue")
-
-PAGE_TITLES = {
-    "home": None,
-    "noise_control": "Noise Control",
-    "equalizer": "Equalizer",
-    "device_controls": "Device controls",
-    "connections": "Connections",
-    "app_settings": "App settings",
-    "device_details": "Device details",
-    "about": "About",
-}
+from ui.eq_backend import EqualizerBackend
+from ui.layout import DEFAULT_WIDTH, DEFAULT_HEIGHT, MIN_WIDTH, MIN_HEIGHT
+from ui.theme import get_windows_theme
 
 
-class BudsControlGUI(ctk.CTk):
+def _resource_web_dir() -> str:
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, "ui", "web")
+
+
+def _hex_to_rgb_str(hex_color: str) -> str:
+    h = hex_color.lstrip("#")
+    if len(h) != 6:
+        return "140, 196, 164"
+    return f"{int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)}"
+
+
+def _get_startup_enabled() -> bool:
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+        ) as k:
+            winreg.QueryValueEx(k, "RealmeBudsControl")
+            return True
+    except Exception:
+        return False
+
+
+def _set_startup_enabled(enabled: bool):
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            0,
+            winreg.KEY_SET_VALUE,
+        ) as k:
+            if enabled:
+                if getattr(sys, "frozen", False):
+                    cmd = f'"{sys.executable}"'
+                else:
+                    app_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
+                    cmd = f'"{sys.executable}" "{app_py}"'
+                winreg.SetValueEx(k, "RealmeBudsControl", 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(k, "RealmeBudsControl")
+                except FileNotFoundError:
+                    pass
+    except Exception as e:
+        print(f"[Settings] Failed to update startup key: {e}")
+
+
+def _apply_dwm_to_hwnd(hwnd: int, is_dark: bool) -> bool:
+    """Applies Windows 11 solid dark/light titlebar matching --bg (#0B0C10 / #ECECEC)."""
+    if not hwnd:
+        return False
+    try:
+        dwmapi = ctypes.windll.dwmapi
+        dark_val = ctypes.c_int(1 if is_dark else 0)
+        dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
+        # Caption color matching --bg (#0B0C10 dark / #ECECEC light in 0x00BBGGRR)
+        cap_color = ctypes.c_int(0x00100C0B if is_dark else 0x00ECECEC)
+        dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(cap_color), ctypes.sizeof(cap_color))
+        # Ensure solid backdrop (1 = DWMSBT_NONE)
+        bd = ctypes.c_int(1)
+        dwmapi.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(bd), ctypes.sizeof(bd))
+    except Exception:
+        pass
+    return False
+
+
+class _JsApi:
+    """Thread-safe bridge exposed to window.pywebview.api."""
+
+    def __init__(self, owner: "BudsControlGUI"):
+        self._owner = owner
+
+    def get_initial_state(self) -> dict:
+        return {
+            "theme": self._owner._build_js_theme(),
+            "state": self._owner._snapshot_state(),
+        }
+
+    def set_anc_mode(self, mode_name: str):
+        def _work():
+            try:
+                mode = ANCMode[mode_name]
+                self._owner.on_mode_select(mode)
+            except Exception as e:
+                print(f"[Bridge] set_anc_mode error: {e}")
+
+        threading.Thread(target=_work, daemon=True).start()
+
+    def set_gesture(self, side: str, key: str, code: int) -> bool:
+        try:
+            ok = bool(self._owner.on_set_gesture(side, key, int(code)))
+            if ok:
+                self._owner._gestures[f"{side}:{key}"] = int(code)
+            return ok
+        except Exception as e:
+            print(f"[Bridge] set_gesture error: {e}")
+            return False
+
+    def set_anc_cycle(self, mask: int):
+        threading.Thread(
+            target=lambda: self._owner.on_set_anc_cycle(int(mask)),
+            daemon=True,
+        ).start()
+
+    def set_in_ear(self, enabled: bool):
+        threading.Thread(
+            target=lambda: self._owner.on_set_in_ear(bool(enabled)),
+            daemon=True,
+        ).start()
+
+    def set_dual_connection(self, enabled: bool):
+        threading.Thread(
+            target=lambda: self._owner.on_set_dual_connection(bool(enabled)),
+            daemon=True,
+        ).start()
+
+    def set_volume_enhancer(self, enabled: bool):
+        threading.Thread(
+            target=lambda: self._owner.on_set_volume_enhancer(bool(enabled)),
+            daemon=True,
+        ).start()
+
+    def set_spatial_audio(self, enabled: bool):
+        threading.Thread(
+            target=lambda: self._owner.on_set_spatial_audio(bool(enabled)),
+            daemon=True,
+        ).start()
+
+    def set_game_mode(self, enabled: bool):
+        threading.Thread(
+            target=lambda: self._owner.on_set_game_mode(bool(enabled)),
+            daemon=True,
+        ).start()
+
+    def set_hi_res(self, enabled: bool):
+        threading.Thread(
+            target=lambda: self._owner.on_set_hi_res(bool(enabled)),
+            daemon=True,
+        ).start()
+
+    def set_theme_override(self, mode: str):
+        self._owner.set_theme_override(mode)
+
+    def refresh_connections(self):
+        threading.Thread(target=self._owner.on_refresh_connections, daemon=True).start()
+
+    def device_action(self, mac_hex: str, action: int):
+        def _work():
+            try:
+                mac_raw = bytes.fromhex(mac_hex)
+                self._owner.on_device_action(mac_raw, int(action))
+            except Exception as e:
+                print(f"[Bridge] device_action error: {e}")
+
+        threading.Thread(target=_work, daemon=True).start()
+
+    def set_eq(self, preset: str, gains: list) -> dict:
+        self._owner._eq_preset = preset
+        self._owner._eq_gains = [float(g) for g in gains]
+        self._owner._eq_backend.save_settings(preset, self._owner._eq_gains)
+        ok, msg = self._owner._eq_backend.apply_gains(self._owner._eq_gains)
+        self._owner._eq_apo_text = msg
+        return {"ok": ok, "status": msg}
+
+    def set_startup(self, enabled: bool):
+        threading.Thread(target=lambda: _set_startup_enabled(bool(enabled)), daemon=True).start()
+
+    def set_device_name(self, name: str):
+        clean = name.strip() or "realme Buds Air 7"
+        self._owner._save_device_name(clean)
+
+    def reconnect(self):
+        threading.Thread(target=self._owner.on_reconnect, daemon=True).start()
+
+    def hide_to_tray(self):
+        self._owner.hide_window()
+
+    def exit_app(self):
+        self._owner._exiting = True
+        threading.Thread(target=self._owner.on_exit_app, daemon=True).start()
+
+    def tray_select_mode(self, mode_name: str):
+        self._owner.hide_tray_menu()
+        self.set_anc_mode(mode_name)
+
+    def tray_hide(self, from_blur: bool = False):
+        self._owner.hide_tray_menu(from_blur=bool(from_blur))
+
+
+class BudsControlGUI:
     def __init__(
         self,
         on_mode_select: Callable[[ANCMode], None],
         on_reconnect: Callable[[], None],
         on_exit_app: Callable[[], None],
+        on_set_gesture: Optional[Callable[[str, str, int], None]] = None,
+        on_set_anc_cycle: Optional[Callable[[int], None]] = None,
+        on_set_in_ear: Optional[Callable[[bool], None]] = None,
+        on_set_dual_connection: Optional[Callable[[bool], None]] = None,
+        on_refresh_connections: Optional[Callable[[], None]] = None,
+        on_device_action: Optional[Callable[[bytes, int], None]] = None,
+        on_set_volume_enhancer: Optional[Callable[[bool], None]] = None,
+        on_set_spatial_audio: Optional[Callable[[bool], None]] = None,
+        on_set_game_mode: Optional[Callable[[bool], None]] = None,
+        on_set_hi_res: Optional[Callable[[bool], None]] = None,
     ):
-        self._theme = get_windows_theme()
-        ctk.set_appearance_mode(self._theme["mode"])
-
-        super().__init__()
-
         self.on_mode_select = on_mode_select
         self.on_reconnect = on_reconnect
         self.on_exit_app = on_exit_app
+        self.on_set_gesture = on_set_gesture or (lambda s, g, a: None)
+        self.on_set_anc_cycle = on_set_anc_cycle or (lambda m: None)
+        self.on_set_in_ear = on_set_in_ear or (lambda e: None)
+        self.on_set_dual_connection = on_set_dual_connection or (lambda e: None)
+        self.on_refresh_connections = on_refresh_connections or (lambda: None)
+        self.on_device_action = on_device_action or (lambda m, a: None)
+        self.on_set_volume_enhancer = on_set_volume_enhancer or (lambda e: None)
+        self.on_set_spatial_audio = on_set_spatial_audio or (lambda e: None)
+        self.on_set_game_mode = on_set_game_mode or (lambda e: None)
+        self.on_set_hi_res = on_set_hi_res or (lambda e: None)
 
-        self._device_name = "realme Buds Air 7"
+        self._device_name = self._load_device_name()
+        self._window_title = self._device_name
+        self._hwnd: int = 0
+        self._connected = False
+        self._conn_desc = "Searching..."
         self._current_mode = ANCMode.OFF
-        self._is_connected = False
+        self._battery = {
+            "left": None,
+            "right": None,
+            "case": None,
+            "charging_left": False,
+            "charging_right": False,
+            "charging_case": False,
+        }
+        self._gestures: Dict[str, int] = {
+            "left:double": 0x00,
+            "left:triple": 0x00,
+            "left:hold": 0x08,
+            "right:double": 0x00,
+            "right:triple": 0x00,
+            "right:hold": 0x08,
+        }
+        self._anc_cycle_mask = 0x07
+        self._in_ear = True
+        self._volume_enhancer = False
+        self._spatial_audio = False
+        self._game_mode = False
+        self._hi_res = False
+        self._dual_enabled = True
+        self._devices = []
 
-        self._state_store = WindowStateStore()
-        self._layout = LayoutManager()
-        self._configure_job: Optional[str] = None
-        self._backdrop_restore_job: Optional[str] = None
-        self._backdrop_suspended = False
-        self._last_applied_size: Optional[tuple] = None
-        self._last_bp_mode: Optional[str] = None
-        self._manual_collapsed: Optional[bool] = None
-        self.current_page = "home"
-        self._drawer_open = False
-        self._normal_geom = (DEFAULT_WIDTH, DEFAULT_HEIGHT, 100, 100)
-        self._ui_queue: queue.Queue = queue.Queue()
-        self._main_thread_id = threading.get_ident()
+        self._eq_backend = EqualizerBackend()
+        eq_saved = self._eq_backend.load_settings()
+        self._eq_preset = eq_saved["preset"]
+        self._eq_gains = eq_saved["gains"]
+        _, eq_msg = self._eq_backend.apply_gains(self._eq_gains)
+        self._eq_apo_text = eq_msg
 
-        self.title(self._device_name)
-        self.minsize(MIN_WIDTH, MIN_HEIGHT)
-        self._restore_window_geometry()
-
-        self._base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-        self._icon_path = os.path.join(self._base_dir, "app_icon.ico")
-        if os.path.exists(self._icon_path):
-            self.iconbitmap(self._icon_path)
-            self.after(250, self._apply_window_icon)
-            self.after(600, self._apply_window_icon)
-
-        self.protocol("WM_DELETE_WINDOW", self.hide_window)
-
-        self._build_layout()
-        apply_windows_dwm_style(self, self._theme)
-        set_dwm_backdrop(self, False)
-
-        # Subscribe responsive layout listeners
-        self._layout.subscribe(self._on_layout_change)
-        self.bind("<Configure>", self._on_root_configure)
-
-        # Keyboard navigation for sidebar
-        self.bind("<Up>", self.sidebar.handle_key)
-        self.bind("<Down>", self.sidebar.handle_key)
-        self.bind("<Return>", self.sidebar.handle_key)
-
-        # Initial layout pass
-        self.update_idletasks()
-        self._apply_current_configure()
-
-        # Bring window to foreground on start
-        self.lift()
-        self.attributes("-topmost", True)
-        self.after(200, lambda: self.attributes("-topmost", False))
-        self.focus_force()
-
-        # Thread-safe UI event queue + background theme/accent polling thread
+        self._theme = get_windows_theme()
+        self._theme_override = self._load_theme_override()
+        self._has_mica = False
+        self._exiting = False
+        self._ready = False
         self._theme_running = True
-        threading.Thread(target=self._theme_poll_worker, daemon=True).start()
-        self.after(80, self._drain_ui_queue)
+        self._tray_shown_at = 0.0
 
-    def _restore_window_geometry(self):
-        saved = self._state_store.load()
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
+        web_dir = _resource_web_dir()
+        index_url = os.path.join(web_dir, "index.html")
+        tray_url = os.path.join(web_dir, "tray.html")
+        self._api = _JsApi(self)
 
-        if saved is None:
-            w, h = DEFAULT_WIDTH, DEFAULT_HEIGHT
-            x = max(0, (sw - w) // 2)
-            y = max(0, (sh - h) // 2)
-            self._normal_geom = (w, h, x, y)
-            self.geometry(f"{w}x{h}+{x}+{y}")
-        else:
-            w, h = saved["width"], saved["height"]
-            if saved["x"] is None or saved["y"] is None:
-                x = max(0, (sw - w) // 2)
-                y = max(0, (sh - h) // 2)
-            else:
-                x, y = saved["x"], saved["y"]
-            self._normal_geom = (w, h, x, y)
-            self.geometry(f"{w}x{h}+{x}+{y}")
-            if saved.get("maximized"):
-                self.after(40, lambda: self.state("zoomed"))
+        self._window = webview.create_window(
+            self._window_title,
+            url=index_url,
+            js_api=self._api,
+            width=DEFAULT_WIDTH,
+            height=DEFAULT_HEIGHT,
+            min_size=(MIN_WIDTH, MIN_HEIGHT),
+            background_color=self._theme["bg"],
+            text_select=False,
+        )
+        self._window.events.closing += self._on_closing
+        self._window.events.loaded += self._on_loaded
 
-    def _get_dpi_scale(self) -> float:
+        self._tray_win = webview.create_window(
+            "Noise Control",
+            url=tray_url,
+            js_api=self._api,
+            width=224,
+            height=268,
+            frameless=True,
+            on_top=True,
+            hidden=True,
+            background_color=self._theme["bg"],
+            text_select=False,
+        )
+
+    def _on_loaded(self):
+        self._ready = True
         try:
-            return max(0.5, float(self._get_window_scaling()))
+            if self._window.native is not None:
+                self._hwnd = int(self._window.native.Handle.ToInt64())
+            if not self._hwnd:
+                self._hwnd = ctypes.windll.user32.FindWindowW(None, self._window_title)
+            self._has_mica = _apply_dwm_to_hwnd(self._hwnd, self._theme["mode"] == "Dark")
         except Exception:
-            return 1.0
+            self._has_mica = False
+        self._push_theme()
+        self._push_update(self._snapshot_state())
+        threading.Thread(target=self._theme_poll_worker, daemon=True).start()
 
-    def save_window_state(self):
+    def _on_closing(self):
+        if self._exiting:
+            return True
         try:
-            st = self.state()
-            if st == "iconic":
-                return
-            maximized = (st == "zoomed")
-            if maximized:
-                w, h, x, y = self._normal_geom
-            else:
-                scale = self._get_dpi_scale()
-                w = int(round(self.winfo_width() / scale))
-                h = int(round(self.winfo_height() / scale))
-                x = self.winfo_x()
-                y = self.winfo_y()
-                if w >= MIN_WIDTH and h >= MIN_HEIGHT:
-                    self._normal_geom = (w, h, x, y)
-            self._state_store.save(w, h, x, y, maximized)
+            self._window.hide()
+        except Exception:
+            pass
+        return False
+
+    def _load_device_name(self) -> str:
+        try:
+            p = os.path.join(
+                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
+                "Realme Buds Air 7",
+                "device_name.json",
+            )
+            if os.path.exists(p):
+                with open(p, "r", encoding="utf-8") as f:
+                    v = str(json.load(f).get("name", "")).strip()
+                    if v:
+                        return v
+        except Exception:
+            pass
+        return "realme Buds Air 7"
+
+    def _save_device_name(self, name: str):
+        self._device_name = name
+        self._window_title = name
+        try:
+            d = os.path.join(
+                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
+                "Realme Buds Air 7",
+            )
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "device_name.json"), "w", encoding="utf-8") as f:
+                json.dump({"name": name}, f)
+        except Exception:
+            pass
+        try:
+            self._window.set_title(name)
+        except Exception:
+            pass
+        self._push_update({"deviceName": name})
+
+    def _load_theme_override(self) -> str:
+        try:
+            p = os.path.join(
+                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
+                "Realme Buds Air 7",
+                "theme_pref.json",
+            )
+            if os.path.exists(p):
+                with open(p, "r", encoding="utf-8") as f:
+                    v = json.load(f).get("override", "auto")
+                    if v in ("auto", "dark", "light"):
+                        return v
+        except Exception:
+            pass
+        return "auto"
+
+    def set_theme_override(self, mode: str):
+        if mode not in ("auto", "dark", "light"):
+            return
+        self._theme_override = mode
+        try:
+            d = os.path.join(
+                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
+                "Realme Buds Air 7",
+            )
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "theme_pref.json"), "w", encoding="utf-8") as f:
+                json.dump({"override": mode}, f)
+        except Exception:
+            pass
+        eff_mode = (
+            self._theme["mode"]
+            if self._theme_override == "auto"
+            else ("Light" if self._theme_override == "light" else "Dark")
+        )
+        try:
+            hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
+            _apply_dwm_to_hwnd(hwnd, eff_mode == "Dark")
+        except Exception:
+            pass
+        self._push_theme()
+
+    def _build_js_theme(self) -> dict:
+        t = self._theme
+        eff_mode = (
+            t["mode"]
+            if self._theme_override == "auto"
+            else ("Light" if self._theme_override == "light" else "Dark")
+        )
+        return {
+            "mode": eff_mode,
+            "override": self._theme_override,
+            "accentHex": t["accent"],
+            "accentRgb": _hex_to_rgb_str(t["accent"]),
+            "hasMica": False,
+        }
+
+    def _snapshot_state(self) -> dict:
+        return {
+            "connected": self._connected,
+            "connDesc": self._conn_desc,
+            "deviceName": self._device_name,
+            "ancMode": self._current_mode.name,
+            "battery": dict(self._battery),
+            "gestures": dict(self._gestures),
+            "ancCycleMask": self._anc_cycle_mask,
+            "inEar": self._in_ear,
+            "volumeEnhancer": self._volume_enhancer,
+            "spatialAudio": self._spatial_audio,
+            "gameMode": self._game_mode,
+            "hiRes": self._hi_res,
+            "dualEnabled": self._dual_enabled,
+            "devices": list(self._devices),
+            "eqPreset": self._eq_preset,
+            "eqGains": list(self._eq_gains),
+            "eqApoText": self._eq_apo_text,
+            "startup": _get_startup_enabled(),
+        }
+
+    def _eval_js(self, win, script: str):
+        if not self._ready or win is None:
+            return
+        try:
+            win.evaluate_js(script)
         except Exception:
             pass
 
-    def _build_layout(self):
-        t = self._theme
-        self.configure(fg_color=t["bg"])
+    def _push_update(self, patch: dict):
+        payload = json.dumps(patch)
+        self._eval_js(self._window, f"window.__budsUpdate && window.__budsUpdate({payload});")
+        if "connected" in patch or "ancMode" in patch:
+            tray_patch = {}
+            if "connected" in patch:
+                tray_patch["connected"] = patch["connected"]
+            if "ancMode" in patch:
+                tray_patch["ancMode"] = patch["ancMode"]
+            self._eval_js(self._tray_win, f"window.__trayUpdate && window.__trayUpdate({json.dumps(tray_patch)});")
 
-        # Root 2-column grid
-        self.grid_rowconfigure(0, weight=1)
-        self.grid_columnconfigure(0, weight=0)
-        self.grid_columnconfigure(1, weight=1)
-
-        # Column 0: Sidebar
-        self.sidebar = Sidebar(
-            self,
-            theme=t,
-            device_name=self._device_name,
-            on_navigate=self._navigate,
-            on_device_click=lambda: self._navigate("home"),
-            on_hamburger=self._on_sidebar_hamburger,
-        )
-        self.sidebar.grid(row=0, column=0, sticky="ns")
-
-        # Column 1: Solid Content Area
-        self.content_area = ctk.CTkFrame(self, corner_radius=0, fg_color=t["bg"])
-        self.content_area.grid(row=0, column=1, sticky="nsew")
-        self.content_area.grid_rowconfigure(0, weight=0)
-        self.content_area.grid_rowconfigure(1, weight=1)
-        self.content_area.grid_columnconfigure(0, weight=1)
-
-        self.content_header = ContentHeader(
-            self.content_area,
-            theme=t,
-            title=self._device_name,
-            on_edit_name=self._prompt_edit_name,
-            on_refresh=self.on_reconnect,
-            on_open_drawer=self._toggle_drawer,
-        )
-        self.content_header.grid(row=0, column=0, sticky="ew", padx=28, pady=(22, 12))
-
-        # Vertically scrollable plain tk.Canvas page host (solid background, no CTkScrollableFrame)
-        self.page_host = ScrollContainer(self.content_area, theme=t)
-        self.page_host.grid(row=1, column=0, sticky="nsew", padx=(24, 2), pady=(0, 14))
-
-        # Close overlay drawer when clicking anywhere inside content area
-        for w in (self.content_area, self.content_header, self.page_host, self.page_host.canvas, self.page_host.inner):
-            w.bind("<Button-1>", self._close_drawer_if_open, add="+")
-
-        self.bind_all("<MouseWheel>", self._on_global_mousewheel, add="+")
-
-        self.router = PageRouter(self.page_host.inner, scroll_container=self.page_host)
-
-        self.home_page = HomePage(
-            self.page_host.inner,
-            theme=t,
-            base_dir=self._base_dir,
-            on_mode_select=self.on_mode_select,
-            on_navigate=self._navigate,
-        )
-        self.noise_page = NoiseControlPage(
-            self.page_host.inner,
-            theme=t,
-            on_mode_select=self.on_mode_select,
-        )
-        self.app_settings_page = AppSettingsPage(
-            self.page_host.inner,
-            theme=t,
-            on_hide_to_tray=self.hide_window,
-            on_reconnect=self.on_reconnect,
-            on_exit_app=self._handle_exit,
-        )
-        self.eq_page = EqualizerPage(
-            self.page_host.inner,
-            theme=t,
-            on_preset_change=self.home_page.update_eq_preset,
-        )
-        self.controls_page = PlaceholderPage(
-            self.page_host.inner,
-            theme=t,
-            icon="\uE772",
-            title="Device controls",
-            description="Touch gesture mapping for double-tap,\ntriple-tap, and press-and-hold.",
-        )
-        self.connections_page = PlaceholderPage(
-            self.page_host.inner,
-            theme=t,
-            icon="\uE702",
-            title="Connections",
-            description="Dual-device switching, low-latency game mode,\nand active Bluetooth audio codec controls.",
-        )
-        self.details_page = InfoListPage(
-            self.page_host.inner,
-            theme=t,
-            section_title="Hardware & protocol",
-            rows=[
-                ("Model", "realme Buds Air 7"),
-                ("Firmware", "1.1.0.66"),
-                ("Protocol", "OPOv1 Bluetooth Classic RFCOMM"),
-                ("Control UUID", "0000079A-D102-11E1-9B23-00025B00A5A5"),
-            ],
-        )
-        self.about_page = InfoListPage(
-            self.page_host.inner,
-            theme=t,
-            section_title="Application",
-            rows=[
-                ("App Name", "Realme Buds Air 7"),
-                ("Version", "1.0.0"),
-                ("Interface", "Windows 11 Fluent Design"),
-                ("System Tray", "Active (minimize to tray enabled)"),
-            ],
-        )
-
-        self._all_pages = {
-            "home": self.home_page,
-            "noise_control": self.noise_page,
-            "equalizer": self.eq_page,
-            "device_controls": self.controls_page,
-            "connections": self.connections_page,
-            "app_settings": self.app_settings_page,
-            "device_details": self.details_page,
-            "about": self.about_page,
-        }
-        for key, frame in self._all_pages.items():
-            self.router.register(key, frame)
-
-        self.router.show("home")
-
-    def _on_root_configure(self, event):
-        if event.widget is not self:
-            return
-        # Debounce layout recalculation to 60 ms after last Configure event
-        if self._configure_job is not None:
-            self.after_cancel(self._configure_job)
-        self._configure_job = self.after(60, self._apply_current_configure)
-
-    def _apply_current_configure(self):
-        self._configure_job = None
-        t0 = time.perf_counter()
-        try:
-            raw_w = self.winfo_width()
-            raw_h = self.winfo_height()
-            if raw_w <= 1:
-                win_w, win_h = self._normal_geom[0], self._normal_geom[1]
-            else:
-                scale = self._get_dpi_scale()
-                win_w = max(MIN_WIDTH, int(round(raw_w / scale)))
-                win_h = max(MIN_HEIGHT, int(round(raw_h / scale)))
-        except Exception:
-            win_w, win_h = DEFAULT_WIDTH, DEFAULT_HEIGHT
-
-        if self.state() == "normal" and self.winfo_width() > 1:
-            self._normal_geom = (
-                win_w,
-                win_h,
-                self.winfo_x(),
-                self.winfo_y(),
-            )
-
-        # Only react if width/height actually changed since last applied layout
-        if self._last_applied_size == (win_w, win_h):
-            self.save_window_state()
-            return
-        self._last_applied_size = (win_w, win_h)
-
-        next_bp = get_breakpoint(win_w)
-        if next_bp == "narrow":
-            sb_w = 0
-        else:
-            collapsed = self._manual_collapsed if (self._manual_collapsed is not None and next_bp == self._last_bp_mode) else (next_bp == "medium")
-            sb_w = Sidebar.COLLAPSED_W if collapsed else Sidebar.EXPANDED_W
-
-        content_w = max(280, win_w - sb_w - 64)
-        self._layout.update(win_w, content_w)
-        self.sidebar.update_height(win_h)
-        self.save_window_state()
-
-        if DEBUG_PERF:
-            ms = (time.perf_counter() - t0) * 1000
-            print(f"[PERF] _apply_current_configure({win_w}x{win_h}): {ms:.2f} ms")
-
-    def _on_layout_change(self, mode: str, content_width: int):
-        bp_changed = (mode != self._last_bp_mode)
-        if bp_changed:
-            self._last_bp_mode = mode
-            self._manual_collapsed = None  # Reset manual override on breakpoint change
-
-            if mode == "narrow":
-                self._drawer_open = False
-                self.sidebar.place_forget()
-                self.sidebar.grid_remove()
-                self.sidebar.set_collapsed(False)
-            else:
-                if self._drawer_open:
-                    self._drawer_open = False
-                    self.sidebar.place_forget()
-                self.sidebar.grid(row=0, column=0, sticky="ns")
-                self.sidebar.set_collapsed(mode == "medium")
-
-        pad_x = 18 if mode == "narrow" else 28
-        if getattr(self, "_last_pad_x", None) != pad_x:
-            self._last_pad_x = pad_x
-            self.content_header.grid_configure(padx=pad_x)
-            self.page_host.grid_configure(padx=(max(12, pad_x - 4), 2))
-
-        self.content_header.apply_layout(mode, content_width)
-        current_page = self._all_pages.get(self.router.current)
-        if current_page is not None:
-            current_page.apply_layout(mode, content_width)
-        self.page_host.refresh_scrollregion()
-
-    def _on_global_mousewheel(self, event):
-        w = event.widget
-        if not str(w).startswith(str(self.content_area)):
-            return
-        self.page_host.handle_mousewheel(event.delta)
-
-    def _on_sidebar_hamburger(self):
-        if self._layout.mode == "narrow":
-            self._toggle_drawer()
-        else:
-            new_state = not self.sidebar.is_collapsed
-            self._manual_collapsed = new_state
-            self.sidebar.place_forget()
-            self.sidebar.grid(row=0, column=0, sticky="ns")
-            self.sidebar.set_collapsed(new_state)
-            win_w = self._layout.window_width
-            sb_w = Sidebar.COLLAPSED_W if new_state else Sidebar.EXPANDED_W
-            content_w = max(280, win_w - sb_w - 64)
-            self._layout.update(win_w, content_w)
-
-    def _toggle_drawer(self):
-        if self._layout.mode != "narrow":
-            return
-        if self._drawer_open:
-            self._close_drawer_if_open()
-        else:
-            self._drawer_open = True
-            self.sidebar.set_collapsed(False)
-            self.sidebar.place(x=0, y=0, relheight=1.0)
-            self.sidebar.lift()
-
-    def _close_drawer_if_open(self, _=None):
-        if self._drawer_open:
-            self._drawer_open = False
-            self.sidebar.place_forget()
-
-    def _navigate(self, key: str):
-        if key == self.current_page and self.router.current == key:
-            self._close_drawer_if_open()
-            return
-        self.current_page = key
-        # Single batch: swap page, update header & nav styles, apply layout, then one update_idletasks()
-        self.router.show(key)
-        title = PAGE_TITLES.get(key) or self._device_name
-        self.content_header.set_title(title)
-        self.sidebar.set_selected(key)
-        page = self._all_pages.get(key)
-        if page is not None:
-            page.apply_layout(self._layout.mode, self._layout.content_width)
-        self._close_drawer_if_open()
-        self.update_idletasks()
-        self.page_host.refresh_scrollregion()
-
-    def _prompt_edit_name(self):
-        dialog = ctk.CTkInputDialog(
-            text="Enter a display name for your earbuds:",
-            title="Edit device name",
-        )
-        new_name = dialog.get_input()
-        if new_name and new_name.strip():
-            self._device_name = new_name.strip()
-            self.title(self._device_name)
-            self.sidebar.set_device_name(self._device_name)
-            if self.router.current == "home":
-                self.content_header.set_title(self._device_name)
+    def _push_theme(self):
+        theme_js = self._build_js_theme()
+        self._eval_js(self._window, f"window.__applyTheme && window.__applyTheme({json.dumps(theme_js)});")
+        self._eval_js(self._tray_win, f"window.__trayUpdate && window.__trayUpdate({json.dumps({'theme': theme_js})});")
 
     def _theme_poll_worker(self):
-        """Background worker thread polling Windows Registry theme & accent color."""
-        last_theme = self._theme
-        while self._theme_running:
+        while self._theme_running and not self._exiting:
             time.sleep(2.0)
-            if not self._theme_running:
-                break
             try:
                 new_theme = get_windows_theme()
-                if new_theme != last_theme:
-                    last_theme = new_theme
-                    self._ui_queue.put(("theme", new_theme))
+                if (
+                    new_theme["mode"] != self._theme["mode"]
+                    or new_theme["accent"] != self._theme["accent"]
+                ):
+                    self._theme = new_theme
+                    hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
+                    _apply_dwm_to_hwnd(hwnd, self._theme["mode"] == "Dark")
+                    self._push_theme()
             except Exception:
                 pass
 
-    def _drain_ui_queue(self):
-        """Consumes queued background updates (Bluetooth, battery, theme) on the UI thread."""
-        try:
-            while True:
-                kind, payload = self._ui_queue.get_nowait()
-                try:
-                    if kind == "conn":
-                        connected, desc = payload
-                        self._apply_connection_state(connected, desc)
-                    elif kind == "mode":
-                        self._apply_anc_mode(payload)
-                    elif kind == "batt":
-                        self.home_page.update_battery(payload)
-                    elif kind == "theme":
-                        self._theme = payload
-                        self._apply_theme()
-                except Exception as e:
-                    print(f"[GUI] Error applying {kind} update: {e}")
-        except queue.Empty:
-            pass
-        if self._theme_running:
-            self.after(80, self._drain_ui_queue)
-
-    def _apply_theme(self):
-        t = self._theme
-        ctk.set_appearance_mode(t["mode"])
-        apply_windows_dwm_style(self, t)
-        self.configure(fg_color=t["bg"])
-        self.content_area.configure(fg_color=t["bg"])
-        self.sidebar.apply_theme(t)
-        self.content_header.apply_theme(t)
-        self.page_host.apply_theme(t)
-        for page in self._all_pages.values():
-            page.apply_theme(t)
-
-    def _handle_exit(self):
-        self._theme_running = False
-        self.save_window_state()
-        self.on_exit_app()
-
-    # ── Thread-safe Public API expected by app.py ────────────────────────────
-    def _apply_connection_state(self, connected: bool, desc: str):
-        self._is_connected = connected
-        self.content_header.update_connection_state(connected)
-        self.home_page.update_connection_state(connected)
-        if not connected:
-            self.home_page.clear_battery()
-
-    def _apply_anc_mode(self, mode: ANCMode):
-        self._current_mode = mode
-        self.home_page.update_anc_mode(mode)
-        self.noise_page.update_anc_mode(mode)
+    # ── Public API expected by app.py ────────────────────────────────────────
+    def after(self, ms: int, func: Callable):
+        if ms <= 0:
+            threading.Thread(target=func, daemon=True).start()
+        else:
+            threading.Timer(ms / 1000.0, func).start()
 
     def update_connection_state(self, connected: bool, desc: str):
-        if threading.get_ident() == self._main_thread_id:
-            self._apply_connection_state(connected, desc)
-        else:
-            self._ui_queue.put(("conn", (connected, desc)))
+        self._connected = connected
+        self._conn_desc = desc
+        if not connected:
+            self._battery = {
+                "left": None,
+                "right": None,
+                "case": None,
+                "charging_left": False,
+                "charging_right": False,
+                "charging_case": False,
+            }
+            self._devices = []
+        self._push_update({
+            "connected": self._connected,
+            "connDesc": self._conn_desc,
+            "battery": dict(self._battery),
+            "devices": list(self._devices),
+        })
 
     def update_anc_mode(self, mode: ANCMode):
-        if threading.get_ident() == self._main_thread_id:
-            self._apply_anc_mode(mode)
-        else:
-            self._ui_queue.put(("mode", mode))
+        self._current_mode = mode
+        self._push_update({"ancMode": mode.name})
 
     def update_battery(self, batt: dict):
-        if threading.get_ident() == self._main_thread_id:
-            self.home_page.update_battery(batt)
-        else:
-            self._ui_queue.put(("batt", dict(batt)))
+        self._battery = dict(batt)
+        self._push_update({"battery": dict(self._battery)})
 
-    def _apply_window_icon(self):
+    def update_controls(self, state: dict):
+        patch = {}
+        if "gestures" in state:
+            for (side, g_key), code in state["gestures"].items():
+                self._gestures[f"{side}:{g_key}"] = code
+            patch["gestures"] = dict(self._gestures)
+        if "anc_cycle_mask" in state:
+            self._anc_cycle_mask = state["anc_cycle_mask"]
+            patch["ancCycleMask"] = self._anc_cycle_mask
+        if "in_ear" in state:
+            self._in_ear = bool(state["in_ear"])
+            patch["inEar"] = self._in_ear
+        if "volume_enhancer" in state:
+            self._volume_enhancer = bool(state["volume_enhancer"])
+            patch["volumeEnhancer"] = self._volume_enhancer
+        if "spatial_audio" in state:
+            self._spatial_audio = bool(state["spatial_audio"])
+            patch["spatialAudio"] = self._spatial_audio
+        if "game_mode" in state:
+            self._game_mode = bool(state["game_mode"])
+            patch["gameMode"] = self._game_mode
+        if "hi_res" in state:
+            self._hi_res = bool(state["hi_res"])
+            patch["hiRes"] = self._hi_res
+        if patch:
+            self._push_update(patch)
+
+    def update_connections(self, state: dict):
+        patch = {}
+        if "dual_enabled" in state:
+            self._dual_enabled = bool(state["dual_enabled"])
+            patch["dualEnabled"] = self._dual_enabled
+        if "devices" in state:
+            self._devices = [
+                {
+                    "name": d.get("name", "Unknown Device"),
+                    "mac": d.get("mac", ""),
+                    "mac_hex": d.get("mac_raw", b"").hex(),
+                    "connected": bool(d.get("connected", False)),
+                    "is_this_device": bool(d.get("is_this_device", False)),
+                    "is_playing": bool(d.get("is_playing", False)),
+                }
+                for d in state["devices"]
+            ]
+            patch["devices"] = list(self._devices)
+        if patch:
+            self._push_update(patch)
+
+    def show_window(self):
         try:
-            if os.path.exists(self._icon_path):
-                self.iconbitmap(self._icon_path)
-                hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
-                hicon_sm = ctypes.windll.user32.LoadImageW(0, self._icon_path, 1, 16, 16, 0x0010)
-                hicon_lg = ctypes.windll.user32.LoadImageW(0, self._icon_path, 1, 64, 64, 0x0010)
-                if hicon_sm:
-                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 0, hicon_sm)
-                if hicon_lg:
-                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 1, hicon_lg)
+            self._window.show()
+            self._window.restore()
         except Exception:
             pass
 
     def hide_window(self):
-        self.save_window_state()
-        self.withdraw()
+        try:
+            self._window.hide()
+        except Exception:
+            pass
 
-    def show_window(self):
-        self.deiconify()
-        self.lift()
-        self.focus_force()
+    def show_tray_menu(self, x: int, y: int):
+        try:
+            self._tray_shown_at = time.monotonic()
+            sw = ctypes.windll.user32.GetSystemMetrics(0)
+            sh = ctypes.windll.user32.GetSystemMetrics(1)
+            pw, ph = 224, 268
+            px = max(8, min(x - pw // 2, sw - pw - 12))
+            py = max(8, min(y - ph - 12, sh - ph - 48))
+            self._eval_js(
+                self._tray_win,
+                f"window.__trayUpdate && window.__trayUpdate({json.dumps({'theme': self._build_js_theme(), 'connected': self._connected, 'ancMode': self._current_mode.name})});",
+            )
+            self._tray_win.move(px, py)
+            self._tray_win.show()
+            try:
+                if self._tray_win.native is not None:
+                    tray_hwnd = int(self._tray_win.native.Handle.ToInt64())
+                    ctypes.windll.user32.SetForegroundWindow(tray_hwnd)
+            except Exception:
+                pass
+            self._eval_js(self._tray_win, "window.focus();")
+        except Exception:
+            pass
+
+    def hide_tray_menu(self, from_blur: bool = False):
+        if from_blur and (time.monotonic() - getattr(self, "_tray_shown_at", 0.0)) < 0.3:
+            return
+        try:
+            self._tray_win.hide()
+        except Exception:
+            pass
+
+    def quit(self):
+        self._exiting = True
+        self._theme_running = False
+        try:
+            self._tray_win.destroy()
+        except Exception:
+            pass
+        try:
+            self._window.destroy()
+        except Exception:
+            pass
+
+    def mainloop(self):
+        try:
+            webview.start(gui="edgechromium", debug=False)
+        except Exception as e:
+            print(f"[GUI] WebView2 error: {e}")
+            ctypes.windll.user32.MessageBoxW(
+                0,
+                "Microsoft Edge WebView2 Runtime is required to run realme Buds Air 7.\n\n"
+                "Please install the Evergreen WebView2 Runtime from Microsoft and relaunch the app.\n\n"
+                f"Details: {e}",
+                "realme Buds Air 7 — WebView2 Required",
+                0x10,
+            )

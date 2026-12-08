@@ -79,16 +79,31 @@ def main():
     gui = BudsControlGUI(
         on_mode_select=on_mode_select,
         on_reconnect=on_reconnect,
-        on_exit_app=on_exit_app
+        on_exit_app=on_exit_app,
+        on_set_gesture=lambda side, gest, act: transport.set_gesture(side, gest, act),
+        on_set_anc_cycle=lambda mask: transport.set_anc_cycle_mask(mask),
+        on_set_in_ear=lambda enabled: transport.set_in_ear_detection(enabled),
+        on_set_dual_connection=lambda enabled: transport.set_dual_connection(enabled),
+        on_refresh_connections=lambda: transport.refresh_dual_devices(),
+        on_device_action=lambda mac_raw, act: transport.device_action(mac_raw, act),
+        on_set_volume_enhancer=lambda enabled: transport.set_volume_enhancer(enabled),
+        on_set_spatial_audio=lambda enabled: transport.set_spatial_audio(enabled),
+        on_set_game_mode=lambda enabled: transport.set_game_mode(enabled),
+        on_set_hi_res=lambda enabled: transport.set_hi_res(enabled),
     )
     gui_instance = gui
+
+    def on_show_tray_menu(x: int, y: int):
+        if gui_instance:
+            gui_instance.after(0, lambda: gui_instance.show_tray_menu(x, y))
 
     # Initialize Tray
     tray = BudsTray(
         on_mode_select=on_mode_select,
         on_show_gui=on_show_gui,
         on_reconnect=on_reconnect,
-        on_exit=on_exit_app
+        on_exit=on_exit_app,
+        on_show_menu=on_show_tray_menu,
     )
     tray_instance = tray
 
@@ -108,9 +123,17 @@ def main():
     def handle_battery_change(batt: dict):
         gui.update_battery(batt)
 
+    def handle_controls_change(controls: dict):
+        gui.update_controls(controls)
+
+    def handle_connections_change(conns: dict):
+        gui.update_connections(conns)
+
     transport.on_state_change = handle_transport_state
     transport.on_mode_change = handle_mode_change
     transport.on_battery_change = handle_battery_change
+    transport.on_controls_change = handle_controls_change
+    transport.on_connections_change = handle_connections_change
 
     # Start Tray in detached background mode
     tray.run()
