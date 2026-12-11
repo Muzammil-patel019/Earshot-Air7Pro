@@ -1,9 +1,9 @@
 /*
  * Design Tokens — realme Buds Air 7 (Flat, Minimal, Precise)
- * Local circular geometric sans-serif variable fonts (only 3):
+ * Local variable fonts:
  *   1) Outfit (Display & Large Numerals)
  *   2) Plus Jakarta Sans (Body & Controls)
- *   3) DM Sans (Badges, Hints & Tabular Readouts)
+ *   3) JetBrains Mono (Values, Readouts, UUIDs, Chips & Hints)
  */
 
 @font-face {
@@ -23,18 +23,18 @@
 }
 
 @font-face {
-  font-family: "DM Sans";
-  src: url("fonts/DMSans-Variable.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  /* Typography (3 circular sans-serif fonts only) */
+  /* Typography */
   --font-display: "Outfit", sans-serif;
   --font-sans: "Plus Jakarta Sans", sans-serif;
-  --font-mono: "DM Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
   --text-hero: clamp(28px, 2.3vw, 36px);
   --text-title: clamp(18px, 1.3vw, 22px);
   --text-sub: 15px;
@@ -107,6 +107,7 @@
   --btn-secondary-fg: #FFFFFF;
   --arc-case: #FFFFFF;
   --popover-bg: #16171C;
+  --green: #22C55E;
 }
 
 /* Light Theme (Ref 1 / Ref 7) */
@@ -119,13 +120,13 @@
   --selection: #F2F2F2;
   --icon-tile: #FFFFFF;
   --tile-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
-  --border: #E4E4E4;
-  --divider: #EAEAEA;
-  --track: #E2E2E6;
+  --border: #DCDFE4;
+  --divider: #E6E8EC;
+  --track: #D4D7DF;
   --pill-grey: #DCDCE0;
   --text: #111111;
-  --text-2: #6F7276;
-  --text-3: #9A9DA2;
+  --text-2: #52565E;
+  --text-3: #7A7E87;
   --thumb: #FFFFFF;
   --active-thumb: #FFFFFF;
   --active-thumb-text: #111111;
@@ -135,6 +136,7 @@
   --btn-secondary-fg: #111111;
   --arc-case: #111111;
   --popover-bg: #FFFFFF;
+  --green: #16A34A;
 }
 
 @media (min-width: 1600px) {

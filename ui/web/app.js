@@ -99,13 +99,47 @@
 
   // ── Sidebar & Shared Sliding Highlight ─────────────────────────────────────
   const sidebar = document.getElementById("sidebar");
+  const sidebarBackdrop = document.getElementById("sidebar-backdrop");
   const navScroll = document.getElementById("nav-scroll");
   const navHighlight = document.getElementById("nav-highlight");
   const navItems = Array.from(document.querySelectorAll(".nav-item"));
+  const COMPACT_BP = 1050;
+  let desktopCollapsed = false;
+  let wasCompact = window.innerWidth <= COMPACT_BP;
+
+  function isCompactMode() {
+    return window.innerWidth <= COMPACT_BP;
+  }
+
+  function closeSidebarOverlay() {
+    if (isCompactMode()) {
+      sidebar.classList.add("collapsed");
+      sidebarBackdrop.classList.remove("open");
+      hideRailTooltip();
+      requestAnimationFrame(() => moveNavHighlight(document.querySelector(".nav-item.active"), true));
+    }
+  }
+
+  function syncSidebarResponsive(forceInit = false) {
+    const compact = isCompactMode();
+    if (compact) {
+      if (forceInit || !wasCompact) {
+        sidebar.classList.add("collapsed");
+        sidebarBackdrop.classList.remove("open");
+      }
+    } else {
+      sidebarBackdrop.classList.remove("open");
+      sidebar.classList.toggle("collapsed", desktopCollapsed);
+    }
+    wasCompact = compact;
+    requestAnimationFrame(() => moveNavHighlight(document.querySelector(".nav-item.active"), true));
+  }
 
   function moveNavHighlight(targetBtn, immediate = false) {
     if (!targetBtn) return;
-    const top = targetBtn.offsetTop;
+    const itemRect = targetBtn.getBoundingClientRect();
+    const navRect = navScroll.getBoundingClientRect();
+    const top = itemRect.top - navRect.top + navScroll.scrollTop;
     if (immediate || prefersReducedMotion()) {
       navHighlight.style.transition = "none";
       navHighlight.style.transform = `translate3d(0, ${top}px, 0)`;
@@ -116,11 +150,35 @@
     }
   }
 
+  sidebar.addEventListener("transitionend", (e) => {
+    if (e.target === sidebar && (e.propertyName === "width" || e.propertyName === "min-width")) {
+      moveNavHighlight(document.querySelector(".nav-item.active"), true);
+    }
+  });
+  document.fonts?.ready?.then(() => {
+    moveNavHighlight(document.querySelector(".nav-item.active"), true);
+  });
+
   document.getElementById("btn-hamburger").addEventListener("click", () => {
     sidebar.classList.toggle("collapsed");
+    if (isCompactMode()) {
+      sidebarBackdrop.classList.toggle("open", !sidebar.classList.contains("collapsed"));
+    } else {
+      desktopCollapsed = sidebar.classList.contains("collapsed");
+      sidebarBackdrop.classList.remove("open");
+    }
     hideRailTooltip();
     requestAnimationFrame(() => moveNavHighlight(document.querySelector(".nav-item.active"), true));
   });
+
+  sidebarBackdrop.addEventListener("click", closeSidebarOverlay);
+  window.addEventListener("resize", () => syncSidebarResponsive(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isCompactMode() && !sidebar.classList.contains("collapsed")) {
+      closeSidebarOverlay();
+    }
+  });
+  syncSidebarResponsive(true);
 
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => moveNavHighlight(document.querySelector(".nav-item.active"), true)).observe(navScroll);
@@ -166,8 +224,14 @@
     const prevPage = document.getElementById(`page-${state.page}`);
     state.page = pageKey;
     closeActiveSelect(true);
+    closeSidebarOverlay();
 
-    navItems.forEach((btn) => btn.classList.toggle("active", btn.dataset.page === pageKey));
+    navItems.forEach((btn) => {
+      const active = btn.dataset.page === pageKey;
+      btn.classList.toggle("active", active);
+      if (active) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
     moveNavHighlight(navItems.find((b) => b.dataset.page === pageKey));
 
     const token = ++navToken;
@@ -337,7 +401,7 @@
           el.style.background = chargeGradientColor(i, 32);
         } else {
           el.classList.remove("lit");
-          el.style.background = "#1C1F26";
+          el.style.background = "";
         }
       });
     }
@@ -378,13 +442,17 @@
     const idx = group === "cancelling" ? 0 : group === "transparency" ? 1 : 2;
     document.getElementById("nc-thumb").style.transform = `translate3d(${idx * 100}%, 0, 0)`;
     document.querySelectorAll("#nc-segmented .segmented-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.ncGroup === group);
+      const sel = btn.dataset.ncGroup === group;
+      btn.classList.toggle("active", sel);
+      btn.setAttribute("aria-selected", String(sel));
     });
 
     const meta = isAnc ? (STEP_META[m] || STEP_META.ANC_MAX) : { name: "Off", sub: "INACTIVE", segs: 0 };
     document.getElementById("nc-strength-big").textContent = meta.name;
     document.getElementById("nc-strength-sub").textContent = meta.sub;
     document.getElementById("nc-strength-wrap").style.opacity = isAnc ? "1" : "0.55";
+    const ncMeter = document.getElementById("nc-strength-meter");
+    if (ncMeter) ncMeter.setAttribute("aria-valuenow", String(meta.segs));
 
     document.querySelectorAll("#nc-strength-meter .meter-seg").forEach((el, i) => {
       el.style.transitionDelay = prefersReducedMotion() ? "0ms" : `${i * 8}ms`;
@@ -414,6 +482,19 @@
     selectAncMode(lvl);
   });
 
+  document.getElementById("nc-strength-meter").addEventListener("keydown", (e) => {
+    const levels = ["ANC_MILD", "ANC_MODERATE", "ANC_MAX", "ANC_SMART"];
+    let idx = levels.indexOf(state.ancMode);
+    if (idx < 0) idx = 2;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+      e.preventDefault();
+      selectAncMode(levels[Math.min(levels.length - 1, idx + 1)]);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+      e.preventDefault();
+      selectAncMode(levels[Math.max(0, idx - 1)]);
+    }
+  });
+
   function renderSoundEffects() {
     [
       ["sw-vol-enhancer", null, state.volumeEnhancer],
@@ -425,6 +506,7 @@
       if (sw) {
         sw.classList.toggle("on", !!val);
         sw.setAttribute("aria-checked", String(!!val));
+        sw.setAttribute("aria-pressed", String(!!val));
       }
       if (lblId) {
         const lbl = document.getElementById(lblId);
@@ -489,7 +571,7 @@
           <span class="mono" style="font-size:13px;color:var(--text-2);">${label}</span>
           <span class="mono-chip" id="eq-chip-${idx}">0.0 dB</span>
         </div>
-        <div class="meter-bar-24" id="eq-meter-${idx}"></div>
+        <div class="meter-bar-24" id="eq-meter-${idx}" tabindex="0" role="slider" aria-label="${label} equalizer gain" aria-valuemin="-6" aria-valuemax="6" aria-valuenow="0"></div>
       `;
       const meter = box.querySelector(`#eq-meter-${idx}`);
       for (let s = 0; s < 24; s++) {
@@ -521,6 +603,21 @@
       };
       meter.addEventListener("pointerup", end);
       meter.addEventListener("pointercancel", end);
+      meter.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          state.eqGains[idx] = Math.min(6, Math.round((state.eqGains[idx] + 0.5) * 2) / 2);
+          state.eqPreset = "Custom";
+          renderEqualizer();
+          pushEqToBackend();
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          state.eqGains[idx] = Math.max(-6, Math.round((state.eqGains[idx] - 0.5) * 2) / 2);
+          state.eqPreset = "Custom";
+          renderEqualizer();
+          pushEqToBackend();
+        }
+      });
       eqBandsEl.appendChild(box);
     });
   }
@@ -952,6 +1049,7 @@
     const swInEar = document.getElementById("sw-in-ear");
     swInEar.classList.toggle("on", !!state.inEar);
     swInEar.setAttribute("aria-checked", String(!!state.inEar));
+    swInEar.setAttribute("aria-pressed", String(!!state.inEar));
   }
 
   document.getElementById("sw-in-ear").addEventListener("click", () => {
@@ -965,6 +1063,7 @@
     const swDual = document.getElementById("sw-dual");
     swDual.classList.toggle("on", !!state.dualEnabled);
     swDual.setAttribute("aria-checked", String(!!state.dualEnabled));
+    swDual.setAttribute("aria-pressed", String(!!state.dualEnabled));
 
     const badge = document.getElementById("nav-conn-badge");
     const dot = document.getElementById("nav-dot-badge");
@@ -1042,7 +1141,9 @@
     const idx = state.themeOverride === "auto" ? 0 : state.themeOverride === "dark" ? 1 : 2;
     document.getElementById("theme-thumb").style.transform = `translate3d(${idx * 100}%, 0, 0)`;
     document.querySelectorAll("#theme-segmented .segmented-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.themeMode === state.themeOverride);
+      const sel = b.dataset.themeMode === state.themeOverride;
+      b.classList.toggle("active", sel);
+      b.setAttribute("aria-selected", String(sel));
     });
   }
 
@@ -1054,11 +1155,29 @@
     });
   });
 
+  document.querySelectorAll('[role="tablist"]').forEach((tablist) => {
+    tablist.addEventListener("keydown", (e) => {
+      const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+      const cur = tabs.indexOf(document.activeElement);
+      if (cur < 0) return;
+      let next = cur;
+      if (e.key === "ArrowRight") next = (cur + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") next = (cur - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabs.length - 1;
+      else return;
+      e.preventDefault();
+      tabs[next].focus();
+      tabs[next].click();
+    });
+  });
+
   document.getElementById("sw-startup").addEventListener("click", () => {
     state.startup = !state.startup;
     const sw = document.getElementById("sw-startup");
     sw.classList.toggle("on", state.startup);
     sw.setAttribute("aria-checked", String(state.startup));
+    sw.setAttribute("aria-pressed", String(state.startup));
     api()?.set_startup(state.startup);
   });
   document.getElementById("btn-hide-tray").addEventListener("click", () => api()?.hide_to_tray());
@@ -1099,7 +1218,6 @@
     document.getElementById("sidebar-device-name").textContent = state.deviceName;
     document.getElementById("home-device-name").textContent = state.deviceName;
     document.getElementById("details-name").textContent = state.deviceName;
-    document.getElementById("home-conn-sub").textContent = "OPOv1 RFCOMM";
 
     const badge = document.getElementById("home-conn-badge");
     badge.textContent = state.connected ? "Connected" : "Offline";
@@ -1150,6 +1268,7 @@
       const sw = document.getElementById("sw-startup");
       sw.classList.toggle("on", state.startup);
       sw.setAttribute("aria-checked", String(state.startup));
+      sw.setAttribute("aria-pressed", String(state.startup));
     }
 
     renderConnectionHeader();

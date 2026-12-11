@@ -31,11 +31,11 @@
         </div>
       </div>
 
-      <nav id="nav-scroll" class="nav-scroll">
+      <nav id="nav-scroll" class="nav-scroll" role="navigation" aria-label="Main navigation">
         <div id="nav-highlight" class="nav-highlight"></div>
 
         <div class="nav-group-label">Device</div>
-        <button class="nav-item active" data-page="home" data-tip="Home">
+        <button class="nav-item active" data-page="home" data-tip="Home" aria-current="page">
           <span class="nav-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
@@ -160,7 +160,6 @@
                   </span>
                   <div>
                     <div id="home-device-name" class="card-title">realme Buds Air 7</div>
-                    <div id="home-conn-sub" class="card-subtitle mono">OPOv1 RFCOMM</div>
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;">
@@ -262,11 +261,11 @@
                 <span id="nc-mode-badge" class="mono-badge">Off</span>
               </div>
               <div style="margin-top:16px;">
-                <div class="segmented" id="nc-segmented">
+                <div class="segmented" id="nc-segmented" role="tablist" aria-label="Noise control mode">
                   <div id="nc-thumb" class="segmented-thumb"></div>
-                  <button class="segmented-btn" data-nc-group="cancelling">Cancelling</button>
-                  <button class="segmented-btn" data-nc-group="transparency">Transparency</button>
-                  <button class="segmented-btn active" data-nc-group="off">Off</button>
+                  <button class="segmented-btn" data-nc-group="cancelling" role="tab" aria-selected="false">Cancelling</button>
+                  <button class="segmented-btn" data-nc-group="transparency" role="tab" aria-selected="false">Transparency</button>
+                  <button class="segmented-btn active" data-nc-group="off" role="tab" aria-selected="true">Off</button>
                 </div>
               </div>
 
@@ -278,7 +277,7 @@
                   <span id="nc-strength-big" class="meter-big">Max</span>
                   <span id="nc-strength-sub" class="mono" style="font-size:12px;color:var(--text-2);">DEEP -50DB</span>
                 </div>
-                <div id="nc-strength-meter" class="meter-bar-32" title="Click to set cancellation strength"></div>
+                <div id="nc-strength-meter" class="meter-bar-32" tabindex="0" role="slider" aria-label="Cancellation strength" aria-valuemin="0" aria-valuemax="32" aria-valuenow="0" title="Click to set cancellation strength"></div>
                 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;">
                   <button class="btn-secondary stepper-lvl" data-anc-level="ANC_MILD">Mild</button>
                   <button class="btn-secondary stepper-lvl" data-anc-level="ANC_MODERATE">Moderate</button>
@@ -294,7 +293,7 @@
                   <div class="row-title">Volume enhancer</div>
                   <div class="row-hint">Further increase the maximum volume output</div>
                 </div>
-                <button id="sw-vol-enhancer" class="pill-switch" role="switch" aria-checked="false"></button>
+                <button id="sw-vol-enhancer" class="pill-switch" role="switch" aria-checked="false" aria-pressed="false" aria-label="Volume Enhancer"></button>
               </div>
             </div>
 
@@ -306,7 +305,7 @@
                     <div class="row-title">Surround sound</div>
                     <div id="lbl-spatial-state" class="row-hint">Off</div>
                   </div>
-                  <button id="sw-spatial" class="pill-switch" role="switch" aria-checked="false"></button>
+                  <button id="sw-spatial" class="pill-switch" role="switch" aria-checked="false" aria-pressed="false" aria-label="Spatial Audio"></button>
                 </div>
               </div>
 
@@ -317,7 +316,7 @@
                     <div class="row-title">Game mode</div>
                     <div id="lbl-game-state" class="row-hint">Off</div>
                   </div>
-                  <button id="sw-game-mode" class="pill-switch" role="switch" aria-checked="false"></button>
+                  <button id="sw-game-mode" class="pill-switch" role="switch" aria-checked="false" aria-pressed="false" aria-label="Game Mode"></button>
                 </div>
               </div>
 
@@ -328,7 +327,7 @@
                     <div class="row-title">High-definition audio</div>
                     <div id="lbl-hires-state" class="row-hint">Off</div>
                   </div>
-                  <button id="sw-hi-res" class="pill-switch" role="switch" aria-checked="false"></button>
+                  <button id="sw-hi-res" class="pill-switch" role="switch" aria-checked="false" aria-pressed="false" aria-label="Hi-Res Audio"></button>
                 </div>
               </div>
             </div>
@@ -409,7 +408,7 @@
                   <div class="row-title">Auto play/pause</div>
                   <div class="row-hint">Pause playback when either earbud is removed</div>
                 </div>
-                <button id="sw-in-ear" class="pill-switch on" role="switch" aria-checked="true"></button>
+                <button id="sw-in-ear" class="pill-switch on" role="switch" aria-checked="true" aria-pressed="true" aria-label="In-ear detection"></button>
               </div>
             </div>
           </div>
@@ -424,7 +423,7 @@
                   <div class="row-title">Dual-device connection</div>
                   <div class="row-hint">Stay connected to two devices simultaneously</div>
                 </div>
-                <button id="sw-dual" class="pill-switch on" role="switch" aria-checked="true"></button>
+                <button id="sw-dual" class="pill-switch on" role="switch" aria-checked="true" aria-pressed="true" aria-label="Dual-device connection"></button>
               </div>
             </div>
 
@@ -453,11 +452,11 @@
                   <div id="settings-theme-val" class="row-hint">Auto (Windows)</div>
                 </div>
               </div>
-              <div class="segmented" id="theme-segmented">
+              <div class="segmented" id="theme-segmented" role="tablist" aria-label="Appearance theme">
                 <div id="theme-thumb" class="segmented-thumb"></div>
-                <button class="segmented-btn active" data-theme-mode="auto">Auto</button>
-                <button class="segmented-btn" data-theme-mode="dark">Dark</button>
-                <button class="segmented-btn" data-theme-mode="light">Light</button>
+                <button class="segmented-btn active" data-theme-mode="auto" role="tab" aria-selected="true">Auto</button>
+                <button class="segmented-btn" data-theme-mode="dark" role="tab" aria-selected="false">Dark</button>
+                <button class="segmented-btn" data-theme-mode="light" role="tab" aria-selected="false">Light</button>
               </div>
             </div>
 
@@ -468,7 +467,7 @@
                   <div class="row-title">Start with Windows</div>
                   <div class="row-hint">Launch in system tray on sign-in</div>
                 </div>
-                <button id="sw-startup" class="pill-switch" role="switch" aria-checked="false"></button>
+                <button id="sw-startup" class="pill-switch" role="switch" aria-checked="false" aria-pressed="false" aria-label="Start with Windows"></button>
               </div>
               <div class="hairline" style="margin:8px 0;"></div>
               <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:8px;">
@@ -519,6 +518,7 @@
     </main>
   </div>
 
+  <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
   <div id="rail-tooltip" class="rail-tooltip" role="tooltip"></div>
   <div id="select-portal"></div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

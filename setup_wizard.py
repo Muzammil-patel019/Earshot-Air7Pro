@@ -309,7 +309,7 @@ class SetupWizard(tk.Tk):
             if self.var_startup.get():
                 run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
                 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_key) as k:
-                    winreg.SetValueEx(k, "RealmeBudsControl", 0, winreg.REG_SZ, f'"{exe_dst}"')
+                    winreg.SetValueEx(k, "RealmeBudsControl", 0, winreg.REG_SZ, f'"{exe_dst}" --minimized')
 
             if self.var_eq_apo.get():
                 apo_cfg = r"C:\Program Files\EqualizerAPO\config\config.txt"

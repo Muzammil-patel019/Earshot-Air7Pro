@@ -1,5 +1,5 @@
 """
-Windows 11 Glass & Motion GUI powered by pywebview (Edge WebView2) + plain HTML/CSS/JS.
+Windows 11 Flat, Minimal UI powered by pywebview (Edge WebView2) + plain HTML/CSS/JS.
 Preserves the exact public API expected by app.py while keeping Bluetooth/RFCOMM,
 protocol, tray, and installer logic completely separate.
 """
@@ -40,7 +40,9 @@ def _get_startup_enabled() -> bool:
             winreg.HKEY_CURRENT_USER,
             r"Software\Microsoft\Windows\CurrentVersion\Run",
         ) as k:
-            winreg.QueryValueEx(k, "RealmeBudsControl")
+            val, _ = winreg.QueryValueEx(k, "RealmeBudsControl")
+            if isinstance(val, str) and "--minimized" not in val:
+                _set_startup_enabled(True)
             return True
     except Exception:
         return False
@@ -56,10 +58,10 @@ def _set_startup_enabled(enabled: bool):
         ) as k:
             if enabled:
                 if getattr(sys, "frozen", False):
-                    cmd = f'"{sys.executable}"'
+                    cmd = f'"{sys.executable}" --minimized'
                 else:
                     app_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
-                    cmd = f'"{sys.executable}" "{app_py}"'
+                    cmd = f'"{sys.executable}" "{app_py}" --minimized'
                 winreg.SetValueEx(k, "RealmeBudsControl", 0, winreg.REG_SZ, cmd)
             else:
                 try:
@@ -211,6 +213,10 @@ class _JsApi:
     def tray_hide(self, from_blur: bool = False):
         self._owner.hide_tray_menu(from_blur=bool(from_blur))
 
+    def open_app(self):
+        self._owner.hide_tray_menu()
+        self._owner.show_window()
+
 
 class BudsControlGUI:
     def __init__(
@@ -228,6 +234,7 @@ class BudsControlGUI:
         on_set_spatial_audio: Optional[Callable[[bool], None]] = None,
         on_set_game_mode: Optional[Callable[[bool], None]] = None,
         on_set_hi_res: Optional[Callable[[bool], None]] = None,
+        start_minimized: bool = False,
     ):
         self.on_mode_select = on_mode_select
         self.on_reconnect = on_reconnect
@@ -301,6 +308,7 @@ class BudsControlGUI:
             width=DEFAULT_WIDTH,
             height=DEFAULT_HEIGHT,
             min_size=(MIN_WIDTH, MIN_HEIGHT),
+            hidden=bool(start_minimized),
             background_color=self._theme["bg"],
             text_select=False,
         )
@@ -311,8 +319,8 @@ class BudsControlGUI:
             "Noise Control",
             url=tray_url,
             js_api=self._api,
-            width=224,
-            height=268,
+            width=320,
+            height=332,
             frameless=True,
             on_top=True,
             hidden=True,
@@ -320,16 +328,30 @@ class BudsControlGUI:
             text_select=False,
         )
 
-    def _on_loaded(self):
-        self._ready = True
+    def _apply_dwm_all(self):
+        eff_mode = (
+            self._theme["mode"]
+            if self._theme_override == "auto"
+            else ("Light" if self._theme_override == "light" else "Dark")
+        )
+        is_dark = eff_mode == "Dark"
         try:
-            if self._window.native is not None:
+            if self._window and self._window.native is not None:
                 self._hwnd = int(self._window.native.Handle.ToInt64())
-            if not self._hwnd:
-                self._hwnd = ctypes.windll.user32.FindWindowW(None, self._window_title)
-            self._has_mica = _apply_dwm_to_hwnd(self._hwnd, self._theme["mode"] == "Dark")
+            hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
+            self._has_mica = _apply_dwm_to_hwnd(hwnd, is_dark)
         except Exception:
             self._has_mica = False
+        try:
+            if self._tray_win and self._tray_win.native is not None:
+                tray_hwnd = int(self._tray_win.native.Handle.ToInt64())
+                _apply_dwm_to_hwnd(tray_hwnd, is_dark)
+        except Exception:
+            pass
+
+    def _on_loaded(self):
+        self._ready = True
+        self._apply_dwm_all()
         self._push_theme()
         self._push_update(self._snapshot_state())
         threading.Thread(target=self._theme_poll_worker, daemon=True).start()
@@ -408,16 +430,7 @@ class BudsControlGUI:
                 json.dump({"override": mode}, f)
         except Exception:
             pass
-        eff_mode = (
-            self._theme["mode"]
-            if self._theme_override == "auto"
-            else ("Light" if self._theme_override == "light" else "Dark")
-        )
-        try:
-            hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
-            _apply_dwm_to_hwnd(hwnd, eff_mode == "Dark")
-        except Exception:
-            pass
+        self._apply_dwm_all()
         self._push_theme()
 
     def _build_js_theme(self) -> dict:
@@ -468,12 +481,16 @@ class BudsControlGUI:
     def _push_update(self, patch: dict):
         payload = json.dumps(patch)
         self._eval_js(self._window, f"window.__budsUpdate && window.__budsUpdate({payload});")
-        if "connected" in patch or "ancMode" in patch:
+        if "connected" in patch or "ancMode" in patch or "battery" in patch or "deviceName" in patch:
             tray_patch = {}
             if "connected" in patch:
                 tray_patch["connected"] = patch["connected"]
             if "ancMode" in patch:
                 tray_patch["ancMode"] = patch["ancMode"]
+            if "battery" in patch:
+                tray_patch["battery"] = patch["battery"]
+            if "deviceName" in patch:
+                tray_patch["deviceName"] = patch["deviceName"]
             self._eval_js(self._tray_win, f"window.__trayUpdate && window.__trayUpdate({json.dumps(tray_patch)});")
 
     def _push_theme(self):
@@ -491,8 +508,7 @@ class BudsControlGUI:
                     or new_theme["accent"] != self._theme["accent"]
                 ):
                     self._theme = new_theme
-                    hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
-                    _apply_dwm_to_hwnd(hwnd, self._theme["mode"] == "Dark")
+                    self._apply_dwm_all()
                     self._push_theme()
             except Exception:
                 pass
@@ -583,7 +599,10 @@ class BudsControlGUI:
     def show_window(self):
         try:
             self._window.show()
-            self._window.restore()
+            hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
+            if hwnd:
+                ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                ctypes.windll.user32.SetForegroundWindow(hwnd)
         except Exception:
             pass
 
@@ -598,12 +617,12 @@ class BudsControlGUI:
             self._tray_shown_at = time.monotonic()
             sw = ctypes.windll.user32.GetSystemMetrics(0)
             sh = ctypes.windll.user32.GetSystemMetrics(1)
-            pw, ph = 224, 268
+            pw, ph = 320, 332
             px = max(8, min(x - pw // 2, sw - pw - 12))
             py = max(8, min(y - ph - 12, sh - ph - 48))
             self._eval_js(
                 self._tray_win,
-                f"window.__trayUpdate && window.__trayUpdate({json.dumps({'theme': self._build_js_theme(), 'connected': self._connected, 'ancMode': self._current_mode.name})});",
+                f"window.__trayUpdate && window.__trayUpdate({json.dumps({'theme': self._build_js_theme(), 'deviceName': self._device_name, 'connected': self._connected, 'ancMode': self._current_mode.name, 'battery': dict(self._battery)})});",
             )
             self._tray_win.move(px, py)
             self._tray_win.show()

@@ -72,6 +72,34 @@ body {
   min-width: var(--sidebar-w-collapsed);
 }
 
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.10);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-slide) var(--ease-out);
+}
+
+.sidebar-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 1050px) {
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 90;
+  }
+  .main-area {
+    padding-left: var(--sidebar-w-collapsed);
+  }
+}
+
 .sidebar-top {
   display: flex;
   align-items: center;
@@ -230,7 +258,11 @@ body {
 }
 
 .sidebar.collapsed .nav-highlight {
-  width: 44px;
+  width: 100%;
+}
+
+.sidebar.collapsed .nav-highlight::before {
+  display: none;
 }
 
 .nav-highlight::before {
@@ -294,7 +326,7 @@ body {
 }
 
 .sidebar.collapsed .nav-item {
-  width: 44px;
+  width: 100%;
   padding: 0;
   justify-content: center;
 }
@@ -332,6 +364,12 @@ body {
   border-color: var(--border);
   box-shadow: var(--tile-shadow);
   color: var(--text);
+}
+
+.sidebar.collapsed .nav-item.active .nav-icon {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .nav-label {
@@ -645,6 +683,7 @@ body {
   border: 1px solid var(--border);
   background: var(--surface-2);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--text-2);
 }
@@ -665,6 +704,7 @@ body {
   background: var(--surface-2);
   border: 1px solid var(--border);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--text);
 }
@@ -842,6 +882,21 @@ body {
   transition: background 220ms var(--ease-out);
 }
 
+:root[data-theme="light"] .charging-card {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:root[data-theme="light"] .charging-meter {
+  background: var(--surface-3);
+  border-color: var(--border);
+}
+
+:root[data-theme="light"] .charging-seg {
+  background: var(--track);
+}
+
 /* ── Ref 2 Segmented Control & Ref 4 4-Step Pill Stepper ─────────────────── */
 .segmented {
   position: relative;
@@ -851,6 +906,10 @@ body {
   border-radius: var(--radius-control);
   background: var(--surface-2);
   border: 1px solid var(--border);
+}
+
+:root[data-theme="light"] .segmented {
+  background: var(--surface-3);
 }
 
 .segmented-thumb {
@@ -983,6 +1042,15 @@ body {
   background: #FFFFFF;
 }
 
+:root[data-theme="light"] .pill-switch:not(.on) {
+  background: #D2D5DD;
+  border-color: #C2C6D0;
+}
+
+:root[data-theme="light"] .nav-highlight {
+  background: #ECEEF2;
+}
+
 /* ── Rows & Buttons ──────────────────────────────────────────────────────── */
 .row-item {
   display: flex;
@@ -1010,6 +1078,7 @@ body {
 
 .row-hint {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--text-2);
   margin-top: 2px;

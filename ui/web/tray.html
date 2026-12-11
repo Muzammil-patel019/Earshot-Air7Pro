@@ -13,78 +13,629 @@
       color: var(--text); background: var(--bg);
       user-select: none; -webkit-font-smoothing: antialiased;
     }
+
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
     .flyout {
-      height: 100%; padding: 12px;
+      height: 100%;
+      padding: 14px;
       background: var(--surface-1);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      display: flex; flex-direction: column; gap: 6px;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
+
     .hdr {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 2px 6px 8px; border-bottom: 1px solid var(--divider);
-      font-size: 12px; color: var(--text-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
     }
-    .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--text-3); }
-    .dot.on { background: var(--blue); }
-    .row {
-      position: relative; display: flex; align-items: center; justify-content: space-between;
-      padding: 8px 10px; border-radius: 10px; cursor: pointer;
-      color: var(--text-2); transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+
+    .hdr-info {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
-    .row:hover { background: var(--selection); color: var(--text); }
-    .row.active {
-      background: var(--selection); color: var(--text); font-weight: 600;
+
+    .hdr-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hdr-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--text-2);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-3);
+      flex-shrink: 0;
+      transition: background var(--dur-fast) var(--ease-out);
+    }
+
+    .status-dot.on {
+      background: var(--green);
+    }
+
+    .btn-reconnect {
+      border: none;
+      background: transparent;
+      color: var(--blue);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0 2px;
+      border-radius: 4px;
+      display: none;
+      transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+    }
+
+    .btn-reconnect.visible {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .btn-reconnect:hover {
+      opacity: 0.85;
+      text-decoration: underline;
+    }
+
+    .btn-reconnect:active {
+      transform: scale(0.97);
+    }
+
+    .hdr-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .squircle-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-out);
+    }
+
+    .squircle-btn:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+
+    .squircle-btn:active {
+      transform: scale(0.95);
+    }
+
+    .squircle-btn.danger:hover {
+      color: var(--red);
+      border-color: var(--red);
+    }
+
+    /* Battery Rings Card */
+    .rings-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 10px 10px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .ring-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .ring-wrap {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-svg {
+      width: 56px;
+      height: 56px;
+      transform: rotate(-90deg);
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: var(--track);
+      stroke-width: 4.5;
+    }
+
+    .ring-fill {
+      fill: none;
+      stroke: var(--sky);
+      stroke-width: 4.5;
+      stroke-linecap: round;
+      stroke-dasharray: 144.513;
+      stroke-dashoffset: 144.513;
+      transition: stroke-dashoffset var(--dur-slide) var(--ease-out),
+                  stroke var(--dur-fast) var(--ease-out);
+    }
+
+    .ring-icon {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+      pointer-events: none;
+    }
+
+    .ring-icon.muted {
+      color: var(--text-3);
+    }
+
+    .ring-chg-badge {
+      position: absolute;
+      top: -2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      color: var(--cyan);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-chg-badge.on {
+      display: flex;
+    }
+
+    .ring-pct {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      line-height: 16px;
+    }
+
+    .ring-pct.muted {
+      color: var(--text-3);
+    }
+
+    .ring-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-2);
+      line-height: 14px;
+    }
+
+    /* Sound Control Buttons */
+    .controls-stack {
+      display: flex;
+      flex-direction: column;
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+
+    .controls-stack.disconnected {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .segmented {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: 3px;
+      border-radius: var(--radius-control);
+      background: var(--surface-2);
       border: 1px solid var(--border);
     }
-    .row.active::before {
-      content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 3px;
-      border-radius: 999px; background: var(--blue);
+
+    :root[data-theme="light"] .segmented {
+      background: var(--surface-3);
     }
-    .check { color: var(--blue); font-family: var(--font-mono); font-size: 12px; }
+
+    .segmented-thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 3px;
+      width: calc((100% - 6px) / 3);
+      border-radius: 9px;
+      background: var(--active-thumb);
+      box-shadow: var(--tile-shadow);
+      transition: transform var(--dur-in) var(--ease-out);
+      z-index: 0;
+    }
+
+    .seg-btn {
+      position: relative;
+      z-index: 1;
+      height: 30px;
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-out);
+    }
+
+    .seg-btn:hover {
+      color: var(--text);
+    }
+
+    .seg-btn:active {
+      transform: scale(0.97);
+    }
+
+    .seg-btn.active {
+      color: var(--active-thumb-text);
+      font-weight: 600;
+    }
+
+    .anc-levels-wrap {
+      margin-top: 8px;
+      max-height: 44px;
+      opacity: 1;
+      overflow: hidden;
+      transition: max-height 160ms var(--ease-out),
+                  opacity 160ms var(--ease-out),
+                  margin-top 160ms var(--ease-out);
+    }
+
+    .anc-levels-wrap.hidden {
+      max-height: 0;
+      opacity: 0;
+      margin-top: 0;
+      pointer-events: none;
+    }
+
+    .anc-levels {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-control);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    :root[data-theme="light"] .anc-levels {
+      background: var(--surface-3);
+    }
+
+    .anc-pill {
+      height: 30px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-out);
+    }
+
+    .anc-pill:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+
+    :root[data-theme="light"] .anc-pill:hover {
+      background: var(--surface-2);
+    }
+
+    .anc-pill:active {
+      transform: scale(0.97);
+    }
+
+    .anc-pill.active {
+      background: var(--active-thumb);
+      color: var(--active-thumb-text);
+      box-shadow: var(--tile-shadow);
+      font-weight: 600;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ring-fill, .segmented-thumb, .seg-btn, .anc-levels-wrap, .anc-pill,
+      .squircle-btn, .status-dot, .controls-stack, .btn-reconnect {
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="flyout">
     <div class="hdr">
-      <span style="font-weight:600;color:var(--text);">Sound control</span>
-      <span><span id="dot" class="dot"></span><span id="conn" class="mono">Offline</span></span>
+      <div class="hdr-info">
+        <span id="tray-device-name" class="hdr-title">realme Buds Air 7</span>
+        <div class="hdr-status">
+          <span id="dot" class="status-dot" aria-hidden="true"></span>
+          <span id="status-text">Not connected</span>
+          <button id="btn-reconnect" class="btn-reconnect" type="button">Reconnect</button>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btn-open" class="squircle-btn" type="button" title="Open app" aria-label="Open app">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          </svg>
+        </button>
+        <button id="btn-exit" class="squircle-btn danger" type="button" title="Quit" aria-label="Quit">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
     </div>
-    <div id="list" style="display:flex;flex-direction:column;gap:2px;"></div>
+
+    <div class="rings-card">
+      <svg width="0" height="0" style="position:absolute;" aria-hidden="true">
+        <defs>
+          <linearGradient id="chg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="var(--cyan)" />
+            <stop offset="100%" stop-color="var(--sky)" />
+          </linearGradient>
+        </defs>
+      </svg>
+
+      <div class="ring-slot">
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 56 56">
+            <circle class="ring-track" cx="28" cy="28" r="23"></circle>
+            <circle id="ring-left" class="ring-fill" cx="28" cy="28" r="23"></circle>
+          </svg>
+          <div id="ico-left" class="ring-icon muted">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5a4 4 0 0 1 4 4v3a2 2 0 0 1-2 2H9V5Z"/>
+              <path d="M9 14v5a1.5 1.5 0 0 0 3 0v-5"/>
+              <circle cx="11" cy="8.5" r="0.8" fill="currentColor" stroke="none"/>
+            </svg>
+          </div>
+          <div id="chg-left" class="ring-chg-badge" aria-hidden="true">
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          </div>
+        </div>
+        <span id="pct-left" class="ring-pct muted">N/A</span>
+        <span class="ring-label">Left</span>
+      </div>
+
+      <div class="ring-slot">
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 56 56">
+            <circle class="ring-track" cx="28" cy="28" r="23"></circle>
+            <circle id="ring-right" class="ring-fill" cx="28" cy="28" r="23"></circle>
+          </svg>
+          <div id="ico-right" class="ring-icon muted">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 5a4 4 0 0 0-4 4v3a2 2 0 0 0 2 2h2V5Z"/>
+              <path d="M15 14v5a1.5 1.5 0 0 1-3 0v-5"/>
+              <circle cx="13" cy="8.5" r="0.8" fill="currentColor" stroke="none"/>
+            </svg>
+          </div>
+          <div id="chg-right" class="ring-chg-badge" aria-hidden="true">
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          </div>
+        </div>
+        <span id="pct-right" class="ring-pct muted">N/A</span>
+        <span class="ring-label">Right</span>
+      </div>
+
+      <div class="ring-slot">
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 56 56">
+            <circle class="ring-track" cx="28" cy="28" r="23"></circle>
+            <circle id="ring-case" class="ring-fill" cx="28" cy="28" r="23"></circle>
+          </svg>
+          <div id="ico-case" class="ring-icon muted">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="6" width="16" height="12" rx="4"/>
+              <path d="M4 11h16"/>
+              <circle cx="12" cy="14.5" r="0.9" fill="currentColor" stroke="none"/>
+            </svg>
+          </div>
+          <div id="chg-case" class="ring-chg-badge" aria-hidden="true">
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          </div>
+        </div>
+        <span id="pct-case" class="ring-pct muted">N/A</span>
+        <span class="ring-label">Case</span>
+      </div>
+    </div>
+
+    <div id="controls-stack" class="controls-stack disconnected">
+      <div class="segmented" id="t-nc-seg" role="tablist" aria-label="Noise control mode">
+        <div id="t-nc-thumb" class="segmented-thumb"></div>
+        <button class="seg-btn" data-nc="cancelling" role="tab" aria-selected="false">Cancelling</button>
+        <button class="seg-btn" data-nc="transparency" role="tab" aria-selected="false">Transparency</button>
+        <button class="seg-btn active" data-nc="off" role="tab" aria-selected="true">Off</button>
+      </div>
+
+      <div class="anc-levels-wrap hidden" id="t-anc-wrap">
+        <div class="anc-levels" id="t-anc-levels">
+          <button class="anc-pill" data-lvl="ANC_MILD">Mild</button>
+          <button class="anc-pill" data-lvl="ANC_MODERATE">Moderate</button>
+          <button class="anc-pill active" data-lvl="ANC_MAX">Max</button>
+          <button class="anc-pill" data-lvl="ANC_SMART">Smart</button>
+        </div>
+      </div>
+    </div>
   </div>
+
   <script>
-    const MODES = [
-      ["ANC_SMART", "ANC • Smart"],
-      ["ANC_MAX", "ANC • Max"],
-      ["ANC_MODERATE", "ANC • Moderate"],
-      ["ANC_MILD", "ANC • Mild"],
-      ["TRANSPARENCY", "Transparency"],
-      ["OFF", "Off"],
-    ];
-    let state = { connected: false, ancMode: "OFF" };
+    const CIRC = 2 * Math.PI * 23; // 144.513
+    const state = {
+      deviceName: "realme Buds Air 7",
+      connected: false,
+      ancMode: "OFF",
+      lastAncLevel: "ANC_MAX",
+      battery: { left: null, right: null, case: null, charging_left: false, charging_right: false, charging_case: false },
+    };
 
     function render() {
+      document.getElementById("tray-device-name").textContent = state.deviceName || "realme Buds Air 7";
       document.getElementById("dot").classList.toggle("on", state.connected);
-      document.getElementById("conn").textContent = state.connected ? "Connected" : "Offline";
-      const list = document.getElementById("list");
-      list.innerHTML = "";
-      MODES.forEach(([key, label]) => {
-        const active = state.connected && state.ancMode === key;
-        const row = document.createElement("div");
-        row.className = "row" + (active ? " active" : "");
-        row.innerHTML = `<span>${label}</span><span class="check">${active ? "✓" : ""}</span>`;
-        row.addEventListener("click", () => window.pywebview?.api?.tray_select_mode(key));
-        list.appendChild(row);
+      document.getElementById("status-text").textContent = state.connected ? "Connected" : "Not connected";
+      document.getElementById("btn-reconnect").classList.toggle("visible", !state.connected);
+      document.getElementById("controls-stack").classList.toggle("disconnected", !state.connected);
+
+      [
+        { key: "left", chg: "charging_left" },
+        { key: "right", chg: "charging_right" },
+        { key: "case", chg: "charging_case" },
+      ].forEach(({ key, chg }) => {
+        const pct = state.battery[key];
+        const ring = document.getElementById(`ring-${key}`);
+        const ico = document.getElementById(`ico-${key}`);
+        const pctEl = document.getElementById(`pct-${key}`);
+        const chgEl = document.getElementById(`chg-${key}`);
+        const isChg = !!state.battery[chg];
+
+        if (typeof pct === "number" && pct >= 0) {
+          const clamped = Math.max(0, Math.min(100, pct));
+          ring.style.strokeDashoffset = String(CIRC * (1 - clamped / 100));
+          ring.style.stroke = isChg
+            ? "url(#chg-grad)"
+            : clamped < 10
+              ? "var(--red)"
+              : clamped < 20
+                ? "var(--amber)"
+                : "var(--sky)";
+          ico.classList.remove("muted");
+          pctEl.textContent = `${clamped}%`;
+          pctEl.classList.remove("muted");
+        } else {
+          ring.style.strokeDashoffset = String(CIRC);
+          ring.style.stroke = "var(--track)";
+          ico.classList.add("muted");
+          pctEl.textContent = "N/A";
+          pctEl.classList.add("muted");
+        }
+        chgEl.classList.toggle("on", isChg);
+      });
+
+      const mode = state.ancMode || "OFF";
+      const isAnc = mode.startsWith("ANC_");
+      if (isAnc) state.lastAncLevel = mode;
+      const groupIdx = isAnc ? 0 : mode === "TRANSPARENCY" ? 1 : 2;
+      const groupName = isAnc ? "cancelling" : mode === "TRANSPARENCY" ? "transparency" : "off";
+
+      document.getElementById("t-nc-thumb").style.transform = `translateX(${groupIdx * 100}%)`;
+      document.querySelectorAll("#t-nc-seg .seg-btn").forEach((b) => {
+        const sel = b.dataset.nc === groupName;
+        b.classList.toggle("active", sel);
+        b.setAttribute("aria-selected", String(sel));
+      });
+
+      const ancWrap = document.getElementById("t-anc-wrap");
+      ancWrap.classList.toggle("hidden", !isAnc);
+      ancWrap.setAttribute("aria-hidden", String(!isAnc));
+      document.querySelectorAll("#t-anc-levels .anc-pill").forEach((b) => {
+        const active = b.dataset.lvl === (isAnc ? mode : state.lastAncLevel);
+        b.classList.toggle("active", active);
+        b.tabIndex = isAnc ? 0 : -1;
       });
     }
 
+    function selectMode(modeName) {
+      state.ancMode = modeName;
+      if (modeName.startsWith("ANC_")) state.lastAncLevel = modeName;
+      render();
+      window.pywebview?.api?.set_anc_mode(modeName);
+    }
+
+    document.querySelectorAll("#t-nc-seg .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const g = btn.dataset.nc;
+        selectMode(g === "cancelling" ? state.lastAncLevel : g === "transparency" ? "TRANSPARENCY" : "OFF");
+      });
+    });
+
+    document.getElementById("t-nc-seg").addEventListener("keydown", (e) => {
+      const tabs = Array.from(document.querySelectorAll('#t-nc-seg [role="tab"]'));
+      const cur = tabs.indexOf(document.activeElement);
+      if (cur < 0) return;
+      let next = cur;
+      if (e.key === "ArrowRight") next = (cur + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") next = (cur - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabs.length - 1;
+      else return;
+      e.preventDefault();
+      tabs[next].focus();
+      tabs[next].click();
+    });
+
+    document.querySelectorAll("#t-anc-levels .anc-pill").forEach((btn) => {
+      btn.addEventListener("click", () => selectMode(btn.dataset.lvl));
+    });
+
+    document.getElementById("btn-open").addEventListener("click", () => {
+      window.pywebview?.api?.open_app();
+    });
+
+    document.getElementById("btn-reconnect").addEventListener("click", () => {
+      window.pywebview?.api?.reconnect();
+    });
+
+    document.getElementById("btn-exit").addEventListener("click", () => {
+      window.pywebview?.api?.exit_app();
+    });
+
     window.__trayUpdate = (patch) => {
+      if (!patch) return;
       if (patch.theme) {
         document.documentElement.setAttribute("data-theme", patch.theme.mode === "Light" ? "light" : "dark");
         if (patch.theme.accentHex) document.documentElement.style.setProperty("--blue", patch.theme.accentHex);
       }
+      if ("deviceName" in patch && patch.deviceName) state.deviceName = patch.deviceName;
       if ("connected" in patch) state.connected = !!patch.connected;
       if ("ancMode" in patch) state.ancMode = patch.ancMode;
+      if ("battery" in patch && patch.battery) state.battery = { ...state.battery, ...patch.battery };
       render();
     };
 
