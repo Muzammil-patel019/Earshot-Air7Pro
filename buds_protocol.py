@@ -1,424 +1,279 @@
-"""
-Realme / OPPO / OnePlus (OPOv1 / HeyMelody) Bluetooth Wire Protocol
-Handles packet framing, command encoding, and response decoding.
+"""The Bluetooth messages of realme, OPPO and OnePlus earbuds (OPOv1, as used by HeyMelody).
+
+A message: AA | length | 00 00 | command (2) | sequence | payload length (2) | payload
+Numbers are little-endian. The length counts everything after itself.
 """
 
 import struct
 from enum import Enum
-from typing import Optional, Tuple, Dict, Any
+
 
 class ANCMode(Enum):
-    OFF = 0x01           # Normal Mode (Noise Cancellation Off)
-    TRANSPARENCY = 0x02  # Transparency Mode (Ambient sound)
-    ANC_MILD = 0x04      # Noise Cancellation - Mild
-    ANC_MAX = 0x08       # Noise Cancellation - Max
-    ANC_MODERATE = 0x10  # Noise Cancellation - Moderate
-    ANC_SMART = 0x20     # Noise Cancellation - Smart
+    OFF = 0x01
+    TRANSPARENCY = 0x02
+    ANC_MILD = 0x04
+    ANC_MAX = 0x08
+    ANC_MODERATE = 0x10
+    ANC_SMART = 0x20
 
     @classmethod
-    def from_value(cls, val: int):
-        for mode in cls:
-            if mode.value == val:
-                return mode
-        if val == 0x00:
+    def from_value(cls, value: int) -> "ANCMode":
+        try:
+            return cls(value)
+        except ValueError:
             return cls.OFF
-        return cls.OFF
 
     @property
     def is_anc(self) -> bool:
-        return self in (
-            ANCMode.ANC_MAX,
-            ANCMode.ANC_SMART,
-            ANCMode.ANC_MILD,
-            ANCMode.ANC_MODERATE,
-        )
+        return self.name.startswith("ANC_")
 
     @property
     def label(self) -> str:
-        labels = {
-            ANCMode.ANC_MAX: "ANC (Max)",
-            ANCMode.ANC_SMART: "ANC (Smart)",
-            ANCMode.ANC_MODERATE: "ANC (Moderate)",
-            ANCMode.ANC_MILD: "ANC (Mild)",
-            ANCMode.TRANSPARENCY: "Transparency",
-            ANCMode.OFF: "Normal Mode (Off)",
-        }
-        return labels.get(self, "Unknown")
+        if self.is_anc:
+            return f"Cancelling, {self.name.removeprefix('ANC_').title()}"
+        return "Transparency" if self == ANCMode.TRANSPARENCY else "Noise control off"
 
 
 class BudsProtocol:
     SYNC_BYTE = 0xAA
 
-    # Command opcodes
     CMD_HELLO = 0x0100
-    CMD_AUTH = 0x8500
-    CMD_SET_ANC = 0x0404
-    CMD_QUERY_ANC = 0x010C
     CMD_QUERY_BATTERY = 0x0106
-    CMD_QUERY_DEVICE_INFO = 0x0101
     CMD_QUERY_GESTURES = 0x0108
-    CMD_SET_GESTURE = 0x0401
-    CMD_QUERY_ANC_CYCLE = 0x010B
-    CMD_SET_ANC_CYCLE = 0x040B
-    CMD_QUERY_IN_EAR = 0x010D
-    CMD_SET_IN_EAR = 0x0403
-    FEATURE_IN_EAR = 0x04
-    FEATURE_GAME_MODE = 0x06
-    FEATURE_DUAL_CONNECTION = 0x11
-    FEATURE_HI_RES = 0x18
-    FEATURE_SPATIAL_AUDIO = 0x1B
+    CMD_QUERY_ANC = 0x010C
+    CMD_QUERY_FEATURES = 0x010D
     CMD_QUERY_VOLUME_ENHANCER = 0x0110
-    CMD_SET_VOLUME_ENHANCER = 0x0407
     CMD_QUERY_DUAL_DEVICES = 0x0112
+    CMD_SET_GESTURE = 0x0401
+    CMD_SET_FEATURE = 0x0403
+    CMD_SET_ANC = 0x0404
+    CMD_SET_VOLUME_ENHANCER = 0x0407
     CMD_DEVICE_ACTION = 0x040B
+    CMD_AUTH = 0x8500
 
-    # Response opcodes
-    RSP_ACK_ANC = 0x8404
-    RSP_BROADCAST = 0x0204   # Hardware state notification
-    RSP_QUERY_ANC = 0x810C
+    RSP_BROADCAST = 0x0204  # sent by the buds on their own when something changes
     RSP_QUERY_BATTERY = 0x8106
     RSP_QUERY_GESTURES = 0x8108
-    RSP_ACK_GESTURE = 0x8401
-    RSP_QUERY_ANC_CYCLE = 0x810B
-    RSP_ACK_ANC_CYCLE = 0x840B
-    RSP_QUERY_IN_EAR = 0x810D
-    RSP_ACK_IN_EAR = 0x8403
+    RSP_QUERY_ANC = 0x810C
+    RSP_QUERY_FEATURES = 0x810D
     RSP_QUERY_VOLUME_ENHANCER = 0x8110
-    RSP_ACK_VOLUME_ENHANCER = 0x8407
     RSP_QUERY_DUAL_DEVICES = 0x8112
-    RSP_ACK_DEVICE_ACTION = 0x840B
+    RSP_ACK_GESTURE = 0x8401
+    RSP_ACK_ANC = 0x8404
 
-    GESTURE_ACTION_LABELS = {
-        0x00: "None",
-        0x01: "Play/Pause",
-        0x02: "Next track",
-        0x03: "Previous track",
-        0x04: "Voice Assistant",
-        0x05: "Game mode",
-        0x06: "Volume up",
-        0x07: "Volume down",
-        0x08: "Switch noise control modes",
+    AUTH_TOKEN = b"\x00\xb5\x50\xa0\x69"  # the same on every device
+
+    FEATURES = {
+        0x04: "in_ear",
+        0x06: "game_mode",
+        0x11: "dual_enabled",
+        0x18: "hi_res",
+        0x1B: "spatial_audio",
     }
-    SIDE_TO_BYTE = {"left": 0x01, "right": 0x02}
-    BYTE_TO_SIDE = {0x01: "left", 0x02: "right"}
-    GESTURE_TO_BYTE = {"double": 0x02, "triple": 0x03, "hold": 0x04}
-    BYTE_TO_GESTURE = {0x02: "double", 0x03: "triple", 0x04: "hold"}
+    # Every touch action the app has a name for; see GESTURE_LABELS in state.js.
+    GESTURE_ACTIONS = bytes(
+        (0x1F, 0x1B, 0x1A, 0x11, 0x0D, 0x0C, 0x0B, 0x08, 0x06, 0x05, 0x04, 0x03, 0x01, 0x00)
+    )
+    SIDES = {"left": 0x01, "right": 0x02}
+    GESTURES = {"double": 0x02, "triple": 0x03, "hold": 0x04}
+    TOUCH_AREA = 0x01
+    CYCLE_ALL = 0x0B  # off 1, transparency 2, noise cancelling 8
 
     def __init__(self):
-        self._seq = 1
+        self._sequence = 0
 
-    def _next_seq(self) -> int:
-        s = self._seq
-        self._seq = (self._seq + 1) & 0xFF
-        if self._seq == 0:
-            self._seq = 1
-        return s
+    # Messages to the buds
 
-    def build_frame(self, cmd: int, payload: bytes = b"", seq: Optional[int] = None) -> bytes:
-        """
-        Frame layout:
-        AA | LEN | 00 00 | cmd_lo cmd_hi | seq | plen_lo plen_hi | payload...
-        Total length following LEN is: 2 (padding) + 2 (cmd) + 1 (seq) + 2 (plen) + len(payload) = 7 + len(payload)
-        """
-        if seq is None:
-            seq = self._next_seq()
-
-        plen = len(payload)
-        rem_len = 7 + plen
-        frame = bytearray()
-        frame.append(self.SYNC_BYTE)
-        frame.append(rem_len & 0xFF)
-        frame.extend(b"\x00\x00") # 2 padding bytes
-        frame.extend(struct.pack("<H", cmd))
-        frame.append(seq & 0xFF)
-        frame.extend(struct.pack("<H", plen))
-        if payload:
-            frame.extend(payload)
-        return bytes(frame)
+    def build_frame(self, command: int, payload: bytes = b"") -> bytes:
+        self._sequence = self._sequence % 255 + 1
+        body = struct.pack("<HHBH", 0, command, self._sequence, len(payload)) + payload
+        return bytes((self.SYNC_BYTE, len(body))) + body
 
     def build_hello(self) -> bytes:
-        return self.build_frame(self.CMD_HELLO, b"")
+        return self.build_frame(self.CMD_HELLO)
 
     def build_auth_token(self) -> bytes:
-        # Common handshake validation token used across OPOv1 devices
-        token_payload = b"\x00\xB5\x50\xA0\x69"
-        return self.build_frame(self.CMD_AUTH, token_payload)
+        return self.build_frame(self.CMD_AUTH, self.AUTH_TOKEN)
 
-    def build_set_anc(self, mode: ANCMode, level: int = 1) -> bytes:
-        """
-        Sets ANC mode:
-        Payload: 0x01 (category flag), 0x01 (action flag), mode_byte
-        """
-        payload = bytes([0x01, 0x01, mode.value])
-        return self.build_frame(self.CMD_SET_ANC, payload)
+    def build_query_battery(self) -> bytes:
+        return self.build_frame(self.CMD_QUERY_BATTERY)
 
     def build_query_anc(self) -> bytes:
         return self.build_frame(self.CMD_QUERY_ANC, b"\x01")
 
-    def build_query_battery(self) -> bytes:
-        return self.build_frame(self.CMD_QUERY_BATTERY, b"")
-
-    def build_query_gestures(self) -> bytes:
-        return self.build_frame(self.CMD_QUERY_GESTURES, b"")
-
-    def build_set_gesture(self, side: str, gesture: str, action: int) -> bytes:
-        s_byte = self.SIDE_TO_BYTE[side]
-        g_byte = self.GESTURE_TO_BYTE[gesture]
-        return self.build_frame(self.CMD_SET_GESTURE, bytes([0x01, s_byte, 0x01, g_byte, action & 0xFF]))
+    def build_set_anc(self, mode: ANCMode) -> bytes:
+        return self.build_frame(self.CMD_SET_ANC, bytes((0x01, 0x01, mode.value)))
 
     def build_query_anc_cycle(self) -> bytes:
-        return self.build_frame(self.CMD_QUERY_ANC_CYCLE, b"")
+        return self.build_frame(self.CMD_QUERY_ANC, b"\x02\x01")
 
     def build_set_anc_cycle(self, mask: int) -> bytes:
-        return self.build_frame(self.CMD_SET_ANC_CYCLE, bytes([mask & 0x07]))
+        return self.build_frame(self.CMD_SET_ANC, bytes((0x02, 0x01, mask & self.CYCLE_ALL)))
 
-    def build_query_in_ear(self) -> bytes:
+    def build_query_gestures(self) -> bytes:
+        payload = bytes((len(self.GESTURE_ACTIONS),)) + self.GESTURE_ACTIONS
+        return self.build_frame(self.CMD_QUERY_GESTURES, payload)
+
+    def build_set_gesture(self, side: str, gesture: str, action: int) -> bytes:
+        where = (0x01, self.SIDES[side], self.TOUCH_AREA, self.GESTURES[gesture])
+        return self.build_frame(self.CMD_SET_GESTURE, bytes((*where, action)))
+
+    def build_query_features(self) -> bytes:
         return self.build_frame(
-            self.CMD_QUERY_IN_EAR,
-            bytes([
-                0x05,
-                self.FEATURE_IN_EAR,
-                self.FEATURE_GAME_MODE,
-                self.FEATURE_DUAL_CONNECTION,
-                self.FEATURE_HI_RES,
-                self.FEATURE_SPATIAL_AUDIO,
-            ]),
+            self.CMD_QUERY_FEATURES, bytes((len(self.FEATURES), *self.FEATURES))
         )
 
-    def build_set_feature(self, feature_id: int, enabled: bool) -> bytes:
-        return self.build_frame(self.CMD_SET_IN_EAR, bytes([feature_id & 0xFF, 0x01 if enabled else 0x00]))
-
-    def build_set_in_ear(self, enabled: bool) -> bytes:
-        return self.build_set_feature(self.FEATURE_IN_EAR, enabled)
-
-    def build_set_dual_connection(self, enabled: bool) -> bytes:
-        return self.build_set_feature(self.FEATURE_DUAL_CONNECTION, enabled)
+    def build_set_feature(self, name: str, enabled: bool) -> bytes:
+        feature = next(code for code, known in self.FEATURES.items() if known == name)
+        return self.build_frame(self.CMD_SET_FEATURE, bytes((feature, enabled)))
 
     def build_query_volume_enhancer(self) -> bytes:
-        return self.build_frame(self.CMD_QUERY_VOLUME_ENHANCER, b"")
+        return self.build_frame(self.CMD_QUERY_VOLUME_ENHANCER)
 
     def build_set_volume_enhancer(self, enabled: bool) -> bytes:
-        return self.build_frame(self.CMD_SET_VOLUME_ENHANCER, bytes([0x01 if enabled else 0x00]))
+        return self.build_frame(self.CMD_SET_VOLUME_ENHANCER, bytes((enabled,)))
 
     def build_query_dual_devices(self) -> bytes:
-        return self.build_frame(self.CMD_QUERY_DUAL_DEVICES, b"")
+        return self.build_frame(self.CMD_QUERY_DUAL_DEVICES)
 
-    def build_device_action(self, mac_raw: bytes, action: int) -> bytes:
-        """action: 0=disconnect, 1=connect, 2=forget; mac_raw is 6 bytes in list order."""
-        return self.build_frame(self.CMD_DEVICE_ACTION, b"\x01" + mac_raw[:6] + bytes([action & 0xFF]))
+    def build_device_action(self, mac: bytes, action: int) -> bytes:
+        """action: 0 disconnects, 1 connects, 2 forgets. mac is in the order the buds sent it."""
+        return self.build_frame(self.CMD_DEVICE_ACTION, b"\x01" + mac[:6] + bytes((action,)))
+
+    # Messages from the buds
 
     @classmethod
-    def parse_frames(cls, data: bytes) -> Tuple[list, bytes]:
-        """
-        Parse valid frames from incoming buffer, returns (list_of_parsed_dicts, unparsed_remaining_bytes)
-        """
+    def parse_frames(cls, data: bytes) -> tuple[list[dict], bytes]:
+        """Returns the decoded messages and any bytes left over from an unfinished one."""
         frames = []
-        idx = 0
-        while idx < len(data):
-            if data[idx] != cls.SYNC_BYTE:
-                idx += 1
+        start = 0
+        while start < len(data):
+            if data[start] != cls.SYNC_BYTE:
+                start += 1
                 continue
-
-            if idx + 2 > len(data):
+            # From 128 up the length takes more bytes: 7 bits each, low bits first.
+            length = shift = 0
+            at = start + 1
+            while at < len(data) and shift < 21:
+                byte = data[at]
+                length |= (byte & 0x7F) << shift
+                shift += 7
+                at += 1
+                if byte < 0x80:
+                    break
+            else:
+                if shift < 21:
+                    break  # the length itself hasn't fully arrived
+                start += 1  # not a real message
+                continue
+            if at + length > len(data):
                 break
-
-            rem_len = data[idx + 1]
-            total_frame_len = 2 + rem_len
-
-            if idx + total_frame_len > len(data):
-                break  # Incomplete frame, wait for more data
-
-            frame_bytes = data[idx : idx + total_frame_len]
-            idx += total_frame_len
-
-            parsed = cls.decode_frame(frame_bytes)
-            if parsed:
-                frames.append(parsed)
-
-        return frames, data[idx:]
-
-    @staticmethod
-    def parse_battery_payload(payload: bytes) -> dict:
-        """
-        Parses OPOv1 battery payload.
-        Format: [count][(component, level | charging<<7) * count]
-        or [status][count][(component, level | charging<<7) * count]
-        where component: 1 = Left, 2 = Right, 3 = Case/Box, 4 = Single
-        """
-        batt = {}
-        if not payload or len(payload) < 2:
-            return batt
-
-        # Skip status byte if first byte is 0x00 and second is valid count (1..4)
-        if len(payload) >= 3 and payload[0] == 0x00 and payload[1] in (1, 2, 3, 4):
-            data = payload[2:]
-        elif payload[0] in (1, 2, 3, 4):
-            data = payload[1:]
-        else:
-            data = payload
-
-        idx = 0
-        while idx + 1 < len(data):
-            comp_id = data[idx]
-            val_byte = data[idx + 1]
-            charging = bool(val_byte & 0x80)
-            pct = val_byte & 0x7F
-
-            if 0 <= pct <= 100:
-                if comp_id == 1:
-                    batt["left"] = pct
-                    batt["charging_left"] = charging
-                elif comp_id == 2:
-                    batt["right"] = pct
-                    batt["charging_right"] = charging
-                elif comp_id == 3:
-                    batt["case"] = pct if pct > 0 else None
-                    batt["charging_case"] = charging
-                elif comp_id == 4:
-                    batt["left"] = pct
-                    batt["right"] = pct
-            idx += 2
-
-        return batt
+            if length >= 7:
+                frames.append(cls.decode(data[at : at + length]))
+            start = at + length
+        return frames, data[start:]
 
     @classmethod
-    def decode_frame(cls, frame: bytes) -> Optional[Dict[str, Any]]:
-        """
-        Decodes a single raw frame.
-        """
-        if len(frame) < 9 or frame[0] != cls.SYNC_BYTE:
-            return None
+    def decode(cls, body: bytes) -> dict:
+        """Reads one message. Values the app understands are added under their own names."""
+        _, command, _, size = struct.unpack_from("<HHBH", body)
+        payload = body[7 : 7 + size]
+        frame = {"cmd": command, "payload": payload}
 
-        rem_len = frame[1]
-        cmd = struct.unpack("<H", frame[4:6])[0]
-        seq = frame[6]
-        plen = struct.unpack("<H", frame[7:9])[0]
-        payload = frame[9 : 9 + plen]
+        if command == cls.RSP_BROADCAST:
+            frame.update(cls._decode_broadcast(payload))
+        elif command == cls.RSP_QUERY_BATTERY:
+            frame.update(cls._decode_battery(payload))
+        elif len(payload) < 2 or payload[0] != 0x00:  # the answers below start with a status
+            pass
+        elif command == cls.RSP_QUERY_ANC and len(payload) >= 4 and payload[3]:
+            if payload[1] == 0x01:
+                frame["anc_mode"] = ANCMode.from_value(payload[3])
+            elif payload[1] == 0x02:
+                frame["anc_cycle_mask"] = payload[3] & cls.CYCLE_ALL
+        elif command == cls.RSP_QUERY_GESTURES:
+            frame.update(cls._decode_gestures(payload[2:], payload[1]))
+        elif command == cls.RSP_QUERY_FEATURES:
+            pairs = zip(payload[2::2], payload[3::2], strict=False)
+            for _, (code, value) in zip(range(payload[1]), pairs, strict=False):
+                if code in cls.FEATURES:
+                    frame[cls.FEATURES[code]] = bool(value)
+        elif command == cls.RSP_QUERY_VOLUME_ENHANCER:
+            frame["volume_enhancer"] = bool(payload[1])
+        elif command == cls.RSP_QUERY_DUAL_DEVICES:
+            frame["dual_devices"] = cls._decode_devices(payload[1:])
+        return frame
 
-        info = {
-            "cmd": cmd,
-            "cmd_hex": f"0x{cmd:04X}",
-            "seq": seq,
-            "plen": plen,
-            "payload": payload,
-            "raw": frame
-        }
-
-        # Decode specific known responses
-        if cmd == cls.RSP_BROADCAST:
-            # ANC Mode broadcast: [0x03, 0x01, 0x01, MODE]
-            if len(payload) >= 4 and payload[0] == 0x03 and payload[1] == 0x01:
-                mode_val = payload[3]
-                info["anc_mode"] = ANCMode.from_value(mode_val)
-            # Battery event broadcast: [0x01, count, comp1, val1, ...]
-            elif len(payload) >= 3 and payload[0] == 0x01:
-                batt_info = cls.parse_battery_payload(payload[1:])
-                if batt_info:
-                    info.update(batt_info)
-            # Dual connection devices broadcast: [0x06, count, entries...]
-            elif len(payload) >= 2 and payload[0] == 0x06:
-                info["dual_devices"] = cls.parse_dual_devices(payload[1:])
-
-        elif cmd == cls.RSP_QUERY_ANC:
-            # Response to 0x010C [0x01]: [0x00, 0x01, 0x01, MODE]
-            if len(payload) >= 4 and payload[0] == 0x00 and payload[3] != 0x00:
-                info["anc_mode"] = ANCMode.from_value(payload[3])
-
-        elif cmd == cls.RSP_ACK_ANC:
-            info["ack"] = True
-
-        elif cmd == cls.RSP_QUERY_BATTERY:
-            batt_info = cls.parse_battery_payload(payload)
-            if batt_info:
-                info.update(batt_info)
-
-        elif cmd == cls.RSP_QUERY_GESTURES:
-            if len(payload) >= 2 and payload[0] == 0x00:
-                count = payload[1]
-                gestures = {}
-                pos = 2
-                for _ in range(count):
-                    if pos + 4 > len(payload):
-                        break
-                    s_byte, _, g_byte, a_byte = payload[pos : pos + 4]
-                    pos += 4
-                    side = cls.BYTE_TO_SIDE.get(s_byte)
-                    gest = cls.BYTE_TO_GESTURE.get(g_byte)
-                    if side and gest:
-                        gestures[(side, gest)] = a_byte
-                if gestures:
-                    info["gestures"] = gestures
-
-        elif cmd == cls.RSP_QUERY_ANC_CYCLE:
-            if len(payload) >= 2 and payload[0] == 0x00:
-                info["anc_cycle_mask"] = payload[1] & 0x07
-
-        elif cmd == cls.RSP_QUERY_IN_EAR:
-            if len(payload) >= 2 and payload[0] == 0x00:
-                count = payload[1]
-                pos = 2
-                for _ in range(count):
-                    if pos + 2 > len(payload):
-                        break
-                    fid, fval = payload[pos], payload[pos + 1]
-                    pos += 2
-                    if fid == cls.FEATURE_IN_EAR:
-                        info["in_ear"] = bool(fval)
-                    elif fid == cls.FEATURE_GAME_MODE:
-                        info["game_mode"] = bool(fval)
-                    elif fid == cls.FEATURE_DUAL_CONNECTION:
-                        info["dual_enabled"] = bool(fval)
-                    elif fid == cls.FEATURE_HI_RES:
-                        info["hi_res"] = bool(fval)
-                    elif fid == cls.FEATURE_SPATIAL_AUDIO:
-                        info["spatial_audio"] = bool(fval)
-
-        elif cmd == cls.RSP_QUERY_VOLUME_ENHANCER:
-            if len(payload) >= 2 and payload[0] == 0x00:
-                info["volume_enhancer"] = bool(payload[1])
-
-        elif cmd == cls.RSP_QUERY_DUAL_DEVICES:
-            if len(payload) >= 2 and payload[0] == 0x00:
-                info["dual_devices"] = cls.parse_dual_devices(payload[1:])
-
-        return info
+    @classmethod
+    def _decode_broadcast(cls, payload: bytes) -> dict:
+        kind = payload[:1]
+        if kind == b"\x01" and len(payload) >= 3:
+            return cls._decode_battery(payload[1:])
+        if kind == b"\x03" and len(payload) >= 4:
+            if payload[1] == 0x01:
+                return {"anc_mode": ANCMode.from_value(payload[3])}
+            if payload[1] == 0x02:
+                return {"anc_cycle_mask": payload[3] & cls.CYCLE_ALL}
+        if kind == b"\x06" and len(payload) >= 2:
+            return {"dual_devices": cls._decode_devices(payload[1:])}
+        return {}
 
     @staticmethod
-    def parse_dual_devices(data: bytes) -> list:
-        """
-        Parses OPOv1 dual-connection device list:
-        <count> then entries: <MAC 6 bytes reversed> <len> <state> <flags> <nameLen> <name UTF-8>
-        """
+    def _decode_battery(payload: bytes) -> dict:
+        """[status], count, then part and level for each. The top bit of a level means charging."""
+        if len(payload) >= 3 and payload[0] == 0x00 and payload[1] in (1, 2, 3, 4):
+            payload = payload[2:]
+        elif payload[:1] in (b"\x01", b"\x02", b"\x03", b"\x04"):
+            payload = payload[1:]
+
+        battery = {}
+        for part, value in zip(payload[::2], payload[1::2], strict=False):
+            level, charging = value & 0x7F, bool(value & 0x80)
+            if level > 100:
+                continue
+            if part in (1, 2):
+                side = "left" if part == 1 else "right"
+                battery.update({side: level, f"charging_{side}": charging})
+            elif part == 3:
+                battery.update({"case": level or None, "charging_case": charging})
+            elif part == 4:
+                battery.update({"left": level, "right": level})
+        return battery
+
+    @classmethod
+    def _decode_gestures(cls, data: bytes, count: int) -> dict:
+        sides = {code: name for name, code in cls.SIDES.items()}
+        names = {code: name for name, code in cls.GESTURES.items()}
+        gestures = {}
+        for at in range(0, min(count * 4, len(data) - 3), 4):
+            side, area, gesture, action = data[at : at + 4]
+            if side in sides and gesture in names and area == cls.TOUCH_AREA:
+                gestures[sides[side], names[gesture]] = action
+        return {"gestures": gestures} if gestures else {}
+
+    @staticmethod
+    def _decode_devices(data: bytes) -> list[dict]:
+        """Count, then for each: address (6, reversed), size, state, flags, name length, name."""
         devices = []
-        if not data:
-            return devices
-        count = data[0]
-        pos = 1
-        for _ in range(count):
-            if pos + 7 > len(data):
+        at = 1
+        for _ in range(data[0] if data else 0):
+            if at + 7 > len(data):
                 break
-            mac_raw = bytes(data[pos : pos + 6])
-            entry_len = data[pos + 6]
-            pos += 7
-            if pos + entry_len > len(data) or entry_len < 3:
+            mac, size = data[at : at + 6], data[at + 6]
+            entry = data[at + 7 : at + 7 + size]
+            at += 7 + size
+            if size < 3 or len(entry) < size:
                 break
-            entry = data[pos : pos + entry_len]
-            pos += entry_len
-            state = entry[0]
-            flags = entry[1]
-            name_len = entry[2]
-            name_bytes = entry[3 : 3 + name_len]
-            name = name_bytes.decode("utf-8", errors="replace").rstrip("\x00") or "Unknown Device"
-            mac_str = ":".join(f"{b:02X}" for b in reversed(mac_raw))
-            devices.append({
-                "mac_raw": mac_raw,
-                "mac": mac_str,
-                "state": state,
-                "connected": state == 0x02,
-                "flags": flags,
-                "is_this_device": bool(flags & 0x01),
-                "is_main": bool(flags & 0x02),
-                "is_playing": bool(flags & 0x04),
-                "name": name,
-            })
+            state, flags, name_length = entry[:3]
+            name = entry[3 : 3 + name_length].decode("utf-8", errors="replace").rstrip("\x00")
+            devices.append(
+                {
+                    "name": name or "Unknown Device",
+                    "mac": ":".join(f"{byte:02X}" for byte in reversed(mac)),
+                    "mac_hex": mac.hex(),
+                    "connected": state == 0x02,
+                    "is_this_device": bool(flags & 0x01),
+                    "is_playing": bool(flags & 0x04),
+                }
+            )
         return devices

@@ -1,391 +1,261 @@
-r"""
-Windows Installer Wizard for Realme Buds Air 7.
-Installs to %LocalAppData%\Programs\Realme Buds Air 7, creates Start Menu & Desktop shortcuts,
-and registers in Windows Installed Apps with a clean uninstaller.
-"""
+"""The installer: copies Earshot into the user's profile, so it needs no administrator rights."""
 
+import json
 import os
-import sys
 import shutil
-import ctypes
-import winreg
 import subprocess
-import threading
-import tkinter as tk
-from tkinter import ttk, messagebox
+import time
+import winreg
+from collections.abc import Callable
+
+import webview
+
+import windows
+from settings import LOCAL_APP_DATA
+from ui.eq_backend import APO_CONFIG
+from version import VERSION
+
+NAME = "Earshot"
+OLD_NAME = "Realme Buds Air 7"  # before version 2.4
+FILES = windows.APP_DIR  # where the packaged installer unpacks what it carries
+EQUALIZER_SETUP = "EqualizerAPO-x64-1.4.2.exe"
+
+PROGRAMS = os.path.join(LOCAL_APP_DATA, "Programs")
+INSTALL_DIR = os.path.join(PROGRAMS, NAME)
+EXE = os.path.join(INSTALL_DIR, f"{NAME}.exe")
+ICON = os.path.join(INSTALL_DIR, "app_icon.ico")
+UNINSTALLER = os.path.join(INSTALL_DIR, "Uninstall.bat")
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RealmeBudsAir7"
+
+PATIENCE = 15  # seconds for Windows to let go of the files of an app that was just closed
 
 
-def resource_path(filename: str) -> str:
-    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base, filename)
+def shell_folder(name: str) -> str:
+    """Where Windows keeps the Desktop or the Start menu, also when OneDrive has moved it."""
+    key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+        return winreg.QueryValueEx(k, name)[0]
 
 
-def is_windows_dark() -> bool:
+def shortcut(folder: str, name: str = NAME) -> str:
+    return os.path.join(shell_folder(folder), f"{name}.lnk")
+
+
+def installed_version() -> str | None:
     try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-        ) as k:
-            val, _ = winreg.QueryValueEx(k, "AppsUseLightTheme")
-            return val == 0
-    except Exception:
-        return True
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
+            return winreg.QueryValueEx(k, "DisplayVersion")[0]
+    except OSError:
+        return None
 
 
-def create_shortcut(shortcut_path: str, target_path: str, working_dir: str, icon_path: str):
-    ps = f"""
-    $WshShell = New-Object -ComObject WScript.Shell
-    $Shortcut = $WshShell.CreateShortcut('{shortcut_path}')
-    $Shortcut.TargetPath = '{target_path}'
-    $Shortcut.WorkingDirectory = '{working_dir}'
-    $Shortcut.IconLocation = '{icon_path},0'
-    $Shortcut.Description = 'Realme Buds Air 7'
-    $Shortcut.Save()
-    """
-    subprocess.run(
-        ["powershell", "-Command", ps],
-        capture_output=True,
-        creationflags=subprocess.CREATE_NO_WINDOW,
+def current_choices() -> dict:
+    """The switches as they should start: on for a new install, unchanged for an update."""
+    new = installed_version() is None
+
+    def has_shortcut(folder):
+        return new or any(os.path.exists(shortcut(folder, name)) for name in (NAME, OLD_NAME))
+
+    return {
+        "desktop": has_shortcut("Desktop"),
+        "startMenu": has_shortcut("Programs"),
+        "startup": windows.starts_with_windows(),
+        "equalizer": new,
+    }
+
+
+def run_hidden(*command: str) -> subprocess.CompletedProcess:
+    return subprocess.run(command, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def run_powershell(script: str) -> bool:
+    return run_hidden("powershell", "-NoProfile", "-Command", script).returncode == 0
+
+
+def quoted(text: str) -> str:
+    """As a PowerShell string that is taken literally."""
+    return "'" + text.replace("'", "''") + "'"
+
+
+def retry(action: Callable[[], None]):
+    deadline = time.monotonic() + PATIENCE
+    while True:
+        try:
+            action()
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.25)
+
+
+def remove(path: str):
+    if os.path.exists(path):
+        retry(lambda: os.remove(path))
+
+
+def remove_old_name():
+    """Clears away the app under its old name. Its settings are still in use, so they stay."""
+    old_dir = os.path.join(PROGRAMS, OLD_NAME)
+    for file in (f"{OLD_NAME}.exe", "app_icon.ico", "Uninstall.bat"):
+        remove(os.path.join(old_dir, file))
+    for folder in ("Desktop", "Programs"):
+        remove(shortcut(folder, OLD_NAME))
+    if os.path.isdir(old_dir) and not os.listdir(old_dir):
+        os.rmdir(old_dir)
+
+
+def write_uninstaller():
+    # Files are deleted one by one, by name. A recursive delete with a quoting mistake
+    # could reach far more than this folder.
+    lines = [
+        "@echo off",
+        "chcp 65001 >nul",
+        f'taskkill /F /IM "{NAME}.exe" >nul 2>&1',
+        f'del /Q "{shortcut("Desktop")}" >nul 2>&1',
+        f'del /Q "{shortcut("Programs")}" >nul 2>&1',
+        f'reg delete "HKCU\\{windows.RUN_KEY}" /v "{windows.RUN_NAME}" /f >nul 2>&1',
+        f'reg delete "HKCU\\{UNINSTALL_KEY}" /f >nul 2>&1',
+        'cd /d "%TEMP%"',
+        "ping -n 3 127.0.0.1 >nul",
+        f'del /F /Q "{EXE}" >nul 2>&1',
+        f'del /F /Q "{ICON}" >nul 2>&1',
+        f'(goto) 2>nul & del /F /Q "{UNINSTALLER}" & rmdir "{INSTALL_DIR}"',
+    ]
+    with open(UNINSTALLER, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def register():
+    """Adds Earshot to the installed apps in Windows settings."""
+    values = {
+        "DisplayName": NAME,
+        "DisplayVersion": VERSION,
+        "Publisher": NAME,
+        "DisplayIcon": ICON,
+        "InstallLocation": INSTALL_DIR,
+        "UninstallString": f'cmd.exe /c "{UNINSTALLER}"',
+        "NoModify": 1,
+        "NoRepair": 1,
+    }
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
+        for name, value in values.items():
+            kind = winreg.REG_DWORD if isinstance(value, int) else winreg.REG_SZ
+            winreg.SetValueEx(k, name, 0, kind, value)
+
+
+def set_shortcut(folder: str, wanted: bool):
+    path = shortcut(folder)
+    if not wanted:
+        remove(path)
+        return
+    run_powershell(
+        f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut({quoted(path)});"
+        f"$s.TargetPath = {quoted(EXE)};"
+        f"$s.WorkingDirectory = {quoted(INSTALL_DIR)};"
+        f"$s.IconLocation = {quoted(ICON + ',0')};"
+        f"$s.Description = {quoted(NAME)};"
+        "$s.Save()"
     )
 
 
-class SetupWizard(tk.Tk):
+def install_equalizer() -> bool:
+    """Runs Equalizer APO's own setup, which asks for administrator rights itself."""
+    path = quoted(os.path.join(FILES, EQUALIZER_SETUP))
+    return run_powershell(f"Start-Process -FilePath {path} -Wait -ErrorAction Stop")
+
+
+def install(choices: dict, report: Callable[[float, str], None]) -> str:
+    """Installs or updates Earshot. Returns a note for the user, usually empty."""
+    report(0.05, "Closing Earshot if it's open")
+    for name in (NAME, OLD_NAME):
+        run_hidden("taskkill", "/F", "/IM", f"{name}.exe")
+
+    report(0.25, "Copying files")
+    os.makedirs(INSTALL_DIR, exist_ok=True)
+    retry(lambda: shutil.copyfile(os.path.join(FILES, f"{NAME}.exe"), EXE))
+    shutil.copyfile(os.path.join(FILES, "app_icon.ico"), ICON)
+    write_uninstaller()
+
+    report(0.55, "Adding it to your apps")
+    remove_old_name()
+    register()
+
+    report(0.7, "Setting up shortcuts")
+    set_shortcut("Desktop", choices["desktop"])
+    set_shortcut("Programs", choices["startMenu"])
+    windows.set_start_with_windows(choices["startup"], f'"{EXE}"')
+    windows.refresh_icons()
+
+    if choices["equalizer"] and not os.path.exists(APO_CONFIG):
+        report(0.85, "Finish the Equalizer APO setup in its own window")
+        if not install_equalizer():
+            return "Equalizer APO wasn't installed. Run this setup again to add it."
+    return ""
+
+
+class SetupBridge:
+    """The methods the setup page can call."""
+
     def __init__(self):
-        super().__init__()
-        self.dark = is_windows_dark()
+        self._window = None
+        self._busy = False
 
-        self.bg = "#202020" if self.dark else "#F3F3F3"
-        self.card = "#2B2B2B" if self.dark else "#FFFFFF"
-        self.border = "#383838" if self.dark else "#E5E5E5"
-        self.fg = "#FFFFFF" if self.dark else "#1A1A1A"
-        self.fg_sec = "#A6A6A6" if self.dark else "#5C5C5C"
-        self.accent = "#60CDFF" if self.dark else "#0067C0"
-        self.accent_fg = "#141414" if self.dark else "#FFFFFF"
+    def get_setup(self) -> dict:
+        return {
+            "theme": {"mode": windows.theme()},
+            "version": VERSION,
+            "installed": installed_version(),
+            "folder": INSTALL_DIR,
+            "hasEqualizer": os.path.exists(APO_CONFIG),
+            "choices": current_choices(),
+        }
 
-        self.title("Realme Buds Air 7 Setup")
-        self.geometry("460x390")
-        self.resizable(False, False)
-        self.configure(bg=self.bg)
-
-        ico = resource_path("app_icon.ico")
-        if os.path.exists(ico):
-            self.iconbitmap(ico)
-
-        self._apply_dwm()
-
-        self.install_dir = os.path.join(
-            os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
-            "Programs",
-            "Realme Buds Air 7",
-        )
-
-        self.var_desktop = tk.BooleanVar(value=True)
-        self.var_startmenu = tk.BooleanVar(value=True)
-        self.var_startup = tk.BooleanVar(value=False)
-        self.var_eq_apo = tk.BooleanVar(value=True)
-        self.var_launch = tk.BooleanVar(value=True)
-
-        self._build_page_options()
-
-    def _apply_dwm(self):
+    def install(self, choices: dict) -> dict:
+        self._busy = True
         try:
-            self.update_idletasks()
-            hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
-            dwmapi = ctypes.windll.dwmapi
-            dark_mode = ctypes.c_int(1 if self.dark else 0)
-            dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark_mode), 4)
-            corner = ctypes.c_int(2)
-            dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), 4)
-            cap = ctypes.c_int(0x00202020 if self.dark else 0x00F3F3F3)
-            dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(cap), 4)
-        except Exception:
-            pass
+            return {"ok": True, "note": install(choices, self._report)}
+        except OSError as exc:
+            return {"ok": False, "note": exc.strerror or str(exc)}
+        finally:
+            self._busy = False
 
-    def _clear(self):
-        for w in self.winfo_children():
-            w.destroy()
+    def finish(self, open_app: bool):
+        if open_app:
+            subprocess.Popen([EXE], cwd=INSTALL_DIR)
+        self._window.destroy()
 
-    def _build_header(self, subtitle: str):
-        hdr = tk.Frame(self, bg=self.bg)
-        hdr.pack(fill="x", padx=24, pady=(20, 12))
+    def _report(self, progress: float, step: str):
+        self._window.evaluate_js(f"window.__setupProgress?.({progress}, {json.dumps(step)});")
 
-        logo_path = resource_path("app_logo.png")
-        if os.path.exists(logo_path):
-            try:
-                img = tk.PhotoImage(file=logo_path).subsample(5, 5)
-                self._logo_img = img
-                tk.Label(hdr, image=img, bg=self.bg).pack(side="left", padx=(0, 14))
-            except Exception:
-                pass
+    def _on_loaded(self):
+        hwnd = windows.handle(self._window)
+        windows.style_window(hwnd, windows.theme())
+        windows.set_icon(hwnd)
 
-        col = tk.Frame(hdr, bg=self.bg)
-        col.pack(side="left", fill="x")
-        tk.Label(
-            col,
-            text="Realme Buds Air 7",
-            font=("Segoe UI Variable Display", 16, "bold"),
-            fg=self.fg,
-            bg=self.bg,
-        ).pack(anchor="w")
-        tk.Label(
-            col,
-            text=subtitle,
-            font=("Segoe UI Variable Text", 10),
-            fg=self.fg_sec,
-            bg=self.bg,
-        ).pack(anchor="w")
+    def _on_closing(self) -> bool:
+        return not self._busy  # half an install helps nobody
 
-    def _build_page_options(self):
-        self._clear()
-        self._build_header("Version 2.0.0 • Windows Installer")
 
-        box = tk.Frame(
-            self,
-            bg=self.card,
-            highlightbackground=self.border,
-            highlightthickness=1,
-        )
-        box.pack(fill="x", padx=24, pady=(4, 14))
-
-        tk.Label(
-            box,
-            text="Install location",
-            font=("Segoe UI Variable Text", 10, "bold"),
-            fg=self.fg,
-            bg=self.card,
-        ).pack(anchor="w", padx=14, pady=(12, 2))
-
-        tk.Label(
-            box,
-            text=self.install_dir,
-            font=("Segoe UI Variable Small", 9),
-            fg=self.fg_sec,
-            bg=self.card,
-        ).pack(anchor="w", padx=14, pady=(0, 10))
-
-        for text, var in [
-            ("Create Desktop shortcut", self.var_desktop),
-            ("Create Start Menu shortcut", self.var_startmenu),
-            ("Start automatically with Windows", self.var_startup),
-            ("Install Equalizer APO (live Windows EQ)", self.var_eq_apo),
-        ]:
-            cb = tk.Checkbutton(
-                box,
-                text=text,
-                variable=var,
-                font=("Segoe UI Variable Text", 10),
-                fg=self.fg,
-                bg=self.card,
-                selectcolor=self.card,
-                activebackground=self.card,
-                activeforeground=self.fg,
-                anchor="w",
-            )
-            cb.pack(fill="x", padx=12, pady=2)
-
-        tk.Frame(box, height=8, bg=self.card).pack()
-
-        btn_row = tk.Frame(self, bg=self.bg)
-        btn_row.pack(fill="x", padx=24, pady=(4, 16))
-
-        tk.Button(
-            btn_row,
-            text="Cancel",
-            command=self.destroy,
-            font=("Segoe UI Variable Text", 10),
-            fg=self.fg,
-            bg=self.card,
-            activebackground=self.border,
-            activeforeground=self.fg,
-            relief="flat",
-            padx=18,
-            pady=6,
-            cursor="hand2",
-        ).pack(side="right", padx=(8, 0))
-
-        tk.Button(
-            btn_row,
-            text="Install",
-            command=self._start_install,
-            font=("Segoe UI Variable Text", 10, "bold"),
-            fg=self.accent_fg,
-            bg=self.accent,
-            activebackground=self.accent,
-            activeforeground=self.accent_fg,
-            relief="flat",
-            padx=22,
-            pady=6,
-            cursor="hand2",
-        ).pack(side="right")
-
-    def _start_install(self):
-        self._clear()
-        self._build_header("Installing Realme Buds Air 7...")
-
-        box = tk.Frame(
-            self,
-            bg=self.card,
-            highlightbackground=self.border,
-            highlightthickness=1,
-        )
-        box.pack(fill="x", padx=24, pady=(12, 16))
-
-        self.lbl_prog = tk.Label(
-            box,
-            text="Preparing files...",
-            font=("Segoe UI Variable Text", 10),
-            fg=self.fg,
-            bg=self.card,
-        )
-        self.lbl_prog.pack(anchor="w", padx=14, pady=(14, 8))
-
-        self.progress = ttk.Progressbar(box, mode="indeterminate", length=380)
-        self.progress.pack(padx=14, pady=(0, 16))
-        self.progress.start(12)
-
-        threading.Thread(target=self._run_install, daemon=True).start()
-
-    def _set_status(self, text: str):
-        self.after(0, lambda: self.lbl_prog.configure(text=text))
-
-    def _run_install(self):
-        try:
-            self._set_status("Stopping running instances...")
-            subprocess.run(
-                ["taskkill", "/F", "/IM", "Realme Buds Air 7.exe"],
-                capture_output=True,
-                creationflags=subprocess.CREATE_NO_WINDOW,
-            )
-
-            self._set_status("Copying application files...")
-            os.makedirs(self.install_dir, exist_ok=True)
-            exe_dst = os.path.join(self.install_dir, "Realme Buds Air 7.exe")
-            ico_dst = os.path.join(self.install_dir, "app_icon.ico")
-            shutil.copy2(resource_path("Realme Buds Air 7.exe"), exe_dst)
-            shutil.copy2(resource_path("app_icon.ico"), ico_dst)
-
-            # Create Uninstall.bat
-            uninst_bat = os.path.join(self.install_dir, "Uninstall.bat")
-            desktop_dir = os.path.expanduser(r"~\OneDrive\Desktop")
-            if not os.path.exists(desktop_dir):
-                desktop_dir = os.path.expanduser(r"~\Desktop")
-            start_menu_dir = os.path.join(
-                os.environ.get("APPDATA", os.path.expanduser(r"~\AppData\Roaming")),
-                "Microsoft", "Windows", "Start Menu", "Programs",
-            )
-            desk_lnk = os.path.join(desktop_dir, "Realme Buds Air 7.lnk")
-            start_lnk = os.path.join(start_menu_dir, "Realme Buds Air 7.lnk")
-
-            with open(uninst_bat, "w", encoding="utf-8") as f:
-                f.write(
-                    f'@echo off\n'
-                    f'taskkill /F /IM "Realme Buds Air 7.exe" >nul 2>&1\n'
-                    f'del /Q "{desk_lnk}" >nul 2>&1\n'
-                    f'del /Q "{start_lnk}" >nul 2>&1\n'
-                    f'reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "RealmeBudsControl" /f >nul 2>&1\n'
-                    f'reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RealmeBudsAir7" /f >nul 2>&1\n'
-                    f'start /b "" cmd /c "timeout /t 1 >nul & rmdir /S /Q \\"{self.install_dir}\\""\n'
-                )
-
-            # Register in Windows Uninstall / Installed Apps
-            self._set_status("Registering application...")
-            uninst_key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RealmeBudsAir7"
-            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, uninst_key) as k:
-                winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Realme Buds Air 7")
-                winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, "2.0.0")
-                winreg.SetValueEx(k, "Publisher", 0, winreg.REG_SZ, "RealmeBudsControl")
-                winreg.SetValueEx(k, "DisplayIcon", 0, winreg.REG_SZ, ico_dst)
-                winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, self.install_dir)
-                winreg.SetValueEx(k, "UninstallString", 0, winreg.REG_SZ, f'cmd.exe /c "{uninst_bat}"')
-                winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
-                winreg.SetValueEx(k, "NoRepair", 0, winreg.REG_DWORD, 1)
-
-            self._set_status("Creating shortcuts...")
-            if self.var_desktop.get():
-                create_shortcut(desk_lnk, exe_dst, self.install_dir, ico_dst)
-            if self.var_startmenu.get():
-                create_shortcut(start_lnk, exe_dst, self.install_dir, ico_dst)
-
-            if self.var_startup.get():
-                run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
-                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_key) as k:
-                    winreg.SetValueEx(k, "RealmeBudsControl", 0, winreg.REG_SZ, f'"{exe_dst}" --minimized')
-
-            if self.var_eq_apo.get():
-                apo_cfg = r"C:\Program Files\EqualizerAPO\config\config.txt"
-                apo_src = resource_path("EqualizerAPO-x64-1.4.2.exe")
-                if not os.path.exists(apo_cfg) and os.path.exists(apo_src):
-                    self._set_status("Installing Equalizer APO...")
-                    subprocess.run([apo_src], check=False)
-
-            try:
-                ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
-            except Exception:
-                pass
-
-            self.after(0, lambda: self._build_page_done(exe_dst))
-        except Exception as e:
-            self.after(0, lambda: messagebox.showerror("Installation Failed", str(e)))
-            self.after(0, self.destroy)
-
-    def _build_page_done(self, exe_dst: str):
-        self._clear()
-        self._build_header("Installation Complete")
-
-        box = tk.Frame(
-            self,
-            bg=self.card,
-            highlightbackground=self.border,
-            highlightthickness=1,
-        )
-        box.pack(fill="x", padx=24, pady=(8, 16))
-
-        tk.Label(
-            box,
-            text="Realme Buds Air 7 has been installed successfully.",
-            font=("Segoe UI Variable Text", 10),
-            fg=self.fg,
-            bg=self.card,
-        ).pack(anchor="w", padx=14, pady=(14, 8))
-
-        cb = tk.Checkbutton(
-            box,
-            text="Launch Realme Buds Air 7 now",
-            variable=self.var_launch,
-            font=("Segoe UI Variable Text", 10),
-            fg=self.fg,
-            bg=self.card,
-            selectcolor=self.card,
-            activebackground=self.card,
-            activeforeground=self.fg,
-            anchor="w",
-        )
-        cb.pack(fill="x", padx=12, pady=(0, 14))
-
-        def finish():
-            if self.var_launch.get():
-                subprocess.Popen([exe_dst], cwd=self.install_dir)
-            self.destroy()
-
-        btn_row = tk.Frame(self, bg=self.bg)
-        btn_row.pack(fill="x", padx=24, pady=(4, 16))
-
-        tk.Button(
-            btn_row,
-            text="Finish",
-            command=finish,
-            font=("Segoe UI Variable Text", 10, "bold"),
-            fg=self.accent_fg,
-            bg=self.accent,
-            activebackground=self.accent,
-            activeforeground=self.accent_fg,
-            relief="flat",
-            padx=24,
-            pady=6,
-            cursor="hand2",
-        ).pack(side="right")
+def main():
+    windows.use_full_resolution()
+    if not windows.has_webview2():
+        return
+    bridge = SetupBridge()
+    window = webview.create_window(
+        f"{NAME} Setup",
+        url=os.path.join(FILES, "ui", "web", "setup.html"),
+        js_api=bridge,
+        width=760,
+        height=560,
+        resizable=False,
+        background_color=windows.BACKGROUND[windows.theme()],
+    )
+    bridge._window = window
+    window.events.loaded += bridge._on_loaded
+    window.events.closing += bridge._on_closing
+    webview.start(gui="edgechromium")
 
 
 if __name__ == "__main__":
-    app = SetupWizard()
-    app.mainloop()
+    main()

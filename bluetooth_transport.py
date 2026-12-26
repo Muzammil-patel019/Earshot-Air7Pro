@@ -1,37 +1,40 @@
-"""
-Bluetooth Transport Manager for Realme Buds Air 7 on Windows.
-Supports both native Winsock RFCOMM (oppointeraction GUID) and Serial COM Port.
-Provides auto-reconnection and event callbacks.
-"""
+"""The Bluetooth connection to the earbuds: finds them, stays connected and passes messages."""
 
 import ctypes
-from ctypes.wintypes import USHORT, ULONG
-import uuid
-import time
-import threading
-import subprocess
 import re
-from typing import Optional, Callable, Dict, Any
+import subprocess
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from ctypes.wintypes import ULONG, USHORT
 
-from buds_protocol import BudsProtocol, ANCMode
+import serial
 
-try:
-    import serial
-except ImportError:
-    serial = None
+import settings
+from buds_protocol import ANCMode, BudsProtocol
 
-ws2_32 = ctypes.windll.ws2_32
-AF_BTH = 32
-SOCK_STREAM = 1
-BTHPROTO_RFCOMM = 3
+AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM = 32, 1, 3
+SOL_SOCKET, SO_SNDTIMEO, SO_RCVTIMEO = 0xFFFF, 0x1005, 0x1006
+WSAEWOULDBLOCK, WSAETIMEDOUT = 10035, 10060
+CONTROL_SERVICE = uuid.UUID("0000079A-D102-11E1-9B23-00025B00A5A5")
+
+FILE = "earbuds.json"  # where they were last found, for when Windows can't be asked
+
+CHECK_SECONDS = 5
+BATTERY_EVERY = 24  # checks between battery questions; the buds also report changes themselves
+FIRST_RETRY, LONGEST_RETRY = 10, 60
+CONTROLS = ("in_ear", "volume_enhancer", "spatial_audio", "game_mode", "hi_res")
+
 
 class GUID(ctypes.Structure):
     _fields_ = [
         ("Data1", ctypes.c_ulong),
         ("Data2", ctypes.c_ushort),
         ("Data3", ctypes.c_ushort),
-        ("Data4", ctypes.c_ubyte * 8)
+        ("Data4", ctypes.c_ubyte * 8),
     ]
+
 
 class SOCKADDR_BTH(ctypes.Structure):
     _pack_ = 1
@@ -39,471 +42,366 @@ class SOCKADDR_BTH(ctypes.Structure):
         ("addressFamily", USHORT),
         ("btAddr", ctypes.c_ulonglong),
         ("serviceClassId", GUID),
-        ("port", ULONG)
+        ("port", ULONG),
     ]
 
-# Initialize Winsock globally once
-_wsa_buf = ctypes.create_string_buffer(512)
-ws2_32.WSAStartup(0x0202, _wsa_buf)
 
-OPPO_INTERACTION_UUID = uuid.UUID("0000079A-D102-11E1-9B23-00025B00A5A5")
+_winsock = ctypes.windll.ws2_32
+_winsock.WSAStartup(0x0202, ctypes.create_string_buffer(512))
+
 
 class BluetoothTransport:
-    def __init__(self, target_mac: Optional[str] = None, com_port: Optional[str] = None):
-        self.target_mac = target_mac or "18:5C:A1:19:86:6B"
-        self.com_port = com_port or "COM5"
+    def __init__(self):
+        last = settings.load(FILE)
+        self.target_mac: str | None = last.get("address")
+        self.com_port: str | None = last.get("port")
         self.protocol = BudsProtocol()
 
+        self.on_state_change: Callable[[bool], None] = lambda connected: None
+        self.on_mode_change: Callable[[ANCMode], None] = lambda mode: None
+        self.on_battery_change: Callable[[dict], None] = lambda battery: None
+        self.on_controls_change: Callable[[dict], None] = lambda controls: None
+        self.on_connections_change: Callable[[bool, list], None] = lambda dual, devices: None
+        self.link_state: Callable[[], str] = lambda: "unknown"  # what Windows says
+
+        self.current_mode = ANCMode.OFF
+        self.battery_info = {"left": None, "right": None, "case": None}
+        self._controls = {"gestures": {}, "anc_cycle_mask": None}  # empty until reported
+        self._controls.update(dict.fromkeys(CONTROLS, False), in_ear=True)
+        self._dual_enabled = True
+        self._devices = []
+
         self._connected = False
-        self._current_mode = ANCMode.OFF
-        self._battery_info = {"left": None, "right": None, "case": None}
-        self._device_name = "realme Buds Air7"
-        self._controls = {
-            "gestures": {
-                ("left", "double"): 0x00,
-                ("left", "triple"): 0x00,
-                ("left", "hold"): 0x08,
-                ("right", "double"): 0x00,
-                ("right", "triple"): 0x00,
-                ("right", "hold"): 0x08,
-            },
-            "anc_cycle_mask": 0x07,
-            "in_ear": True,
-            "volume_enhancer": False,
-            "spatial_audio": False,
-            "game_mode": False,
-            "hi_res": False,
-        }
-        self._connections = {
-            "dual_enabled": True,
-            "devices": [],
-        }
-
-        # Callbacks
-        self.on_state_change: Optional[Callable[[bool, str], None]] = None
-        self.on_mode_change: Optional[Callable[[ANCMode], None]] = None
-        self.on_battery_change: Optional[Callable[[dict], None]] = None
-        self.on_controls_change: Optional[Callable[[dict], None]] = None
-        self.on_connections_change: Optional[Callable[[dict], None]] = None
-
-        # Socket / Serial handle
-        self._sock = None
-        self._serial_port = None
-        self._transport_type = None  # "rfcomm" or "serial"
-
-        # Worker thread (started explicitly via start() after callbacks are wired)
         self._running = False
-        self._lock = threading.Lock()
-        self._rx_thread = None
-        self._monitor_thread = None
+        self._socket = None
+        self._serial = None
+        # Reentrant: a failed send during the greeting calls disconnect() while connect() holds it.
+        self._lock = threading.RLock()
 
-    def start(self):
-        """Starts background connection monitor and auto-reconnect loop."""
-        if self._running:
-            return
-        self._running = True
-        self._monitor_thread = threading.Thread(target=self._monitor_loop, daemon=True)
-        self._monitor_thread.start()
+        self._ask_lock = threading.Lock()  # one question at a time
+        self._reply_cmd = None
+        self._reply = None
+        self._reply_came = threading.Event()
 
     @property
     def is_connected(self) -> bool:
         return self._connected
 
-    @property
-    def current_mode(self) -> ANCMode:
-        return self._current_mode
+    # Connection
 
-    @property
-    def battery_info(self) -> dict:
-        return self._battery_info
-
-    @property
-    def device_name(self) -> str:
-        return self._device_name
-
-    def auto_detect_device(self) -> bool:
-        """Scan Windows PnP for paired Realme/OPPO earbuds and virtual COM ports."""
+    def auto_detect_device(self):
+        """Looks up the paired earbuds' address and serial port in Windows."""
+        command = (
+            "Get-CimInstance Win32_PnPEntity | "
+            "Where-Object { $_.Name -like '*Buds*' -or $_.Name -like '*realme*' } | "
+            "Select-Object Name, DeviceID"
+        )
         try:
-            cmd = 'powershell -Command "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -like \'*Buds*\' -or $_.Name -like \'*realme*\' } | Select-Object Name, DeviceID"'
-            res = subprocess.run(
-                cmd,
+            output = subprocess.run(
+                ["powershell", "-Command", command],
                 capture_output=True,
                 text=True,
                 timeout=5,
                 creationflags=subprocess.CREATE_NO_WINDOW,
-            )
-            output = res.stdout
-            
-            # Find MAC address from DeviceID
-            mac_match = re.search(r'([0-9A-Fa-f]{12})', output)
-            if mac_match:
-                raw_mac = mac_match.group(1).upper()
-                formatted_mac = ":".join(raw_mac[i:i+2] for i in range(0, 12, 2))
-                self.target_mac = formatted_mac
-                print(f"[Transport] Detected Earbuds MAC: {self.target_mac}")
+            ).stdout
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f"[Bluetooth] Couldn't look up the earbuds: {exc}")
+            return
+        if mac := re.search(r"[0-9A-Fa-f]{12}", output):
+            self.target_mac = ":".join(re.findall("..", mac.group().upper()))
+        if port := re.search(r"COM\d+", output):
+            self.com_port = port.group()
+        if mac or port:
+            settings.save(FILE, {"address": self.target_mac, "port": self.com_port})
+        print(f"[Bluetooth] Earbuds: {self.target_mac}, {self.com_port}")
 
-            # Check COM ports
-            com_match = re.search(r'COM(\d+)', output)
-            if com_match:
-                self.com_port = f"COM{com_match.group(1)}"
-                print(f"[Transport] Detected Earbuds COM Port: {self.com_port}")
+    def start(self):
+        self._running = True
+        threading.Thread(target=self._keep_connected, daemon=True).start()
 
-            return True
-        except Exception as e:
-            print(f"[Transport] Auto-detect error: {e}")
-            return False
-
-    def _connect_rfcomm(self) -> bool:
-        """Attempt connection via Winsock Bluetooth RFCOMM."""
-        try:
-            sock = ws2_32.socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM)
-            if sock == -1 or sock == 0xFFFFFFFFFFFFFFFF:
-                return False
-
-            # Set send/receive timeouts (2.5 seconds)
-            timeout = ctypes.c_int(2500)
-            ws2_32.setsockopt(sock, 0xFFFF, 0x1006, ctypes.byref(timeout), ctypes.sizeof(timeout))
-            ws2_32.setsockopt(sock, 0xFFFF, 0x1005, ctypes.byref(timeout), ctypes.sizeof(timeout))
-
-            sockaddr = SOCKADDR_BTH()
-            sockaddr_len = ctypes.c_int(ctypes.sizeof(SOCKADDR_BTH))
-            ws2_32.WSAStringToAddressW(f"({self.target_mac})", AF_BTH, None, ctypes.byref(sockaddr), ctypes.byref(sockaddr_len))
-
-            guid_bytes = OPPO_INTERACTION_UUID.bytes_le
-            ctypes.memmove(ctypes.byref(sockaddr.serviceClassId), guid_bytes, 16)
-            sockaddr.port = 0
-
-            res = ws2_32.connect(sock, ctypes.byref(sockaddr), ctypes.sizeof(SOCKADDR_BTH))
-            if res == 0:
-                self._sock = sock
-                self._transport_type = "rfcomm"
-                return True
-            else:
-                ws2_32.closesocket(sock)
-                return False
-        except Exception as e:
-            return False
-
-    def _connect_serial(self) -> bool:
-        """Attempt connection via Virtual Serial COM Port."""
-        if not serial or not self.com_port:
-            return False
-        try:
-            s = serial.Serial(self.com_port, baudrate=115200, timeout=1.5, write_timeout=1.5)
-            if s.is_open:
-                self._serial_port = s
-                self._transport_type = "serial"
-                return True
-        except Exception:
-            return False
-        return False
+    def stop(self):
+        self._running = False
+        self.disconnect()
 
     def connect(self) -> bool:
-        """Tries Serial COM first (fast), then Winsock RFCOMM."""
         with self._lock:
             if self._connected:
                 return True
-
-            success = self._connect_serial()
-            if not success:
-                success = self._connect_rfcomm()
-
-            if success:
-                self._connected = True
-                print(f"[Transport] Connected successfully using {self._transport_type}!")
-
-                # Perform handshake in background
-                self._rx_thread = threading.Thread(target=self._read_loop, daemon=True)
-                self._rx_thread.start()
-
-                self._init_session()
-
-                if self.on_state_change:
-                    self.on_state_change(True, f"Connected ({self._transport_type.upper()})")
-                return True
-            else:
+            if not (self._open_socket() or self._open_serial()):
                 return False
+            self._connected = True
+            threading.Thread(target=self._read_loop, daemon=True).start()
+            self._greet()
+            if not self._connected:
+                print("[Bluetooth] Lost the connection during the greeting")
+                return False
+            print("[Bluetooth] Connected")
+            self.on_state_change(True)
+            return True
 
     def disconnect(self):
         with self._lock:
             was_connected = self._connected
             self._connected = False
-            if self._sock:
-                try:
-                    ws2_32.closesocket(self._sock)
-                except Exception:
-                    pass
-                self._sock = None
+            if self._socket is not None:
+                _winsock.closesocket(self._socket)
+                self._socket = None
+            if self._serial is not None:
+                self._serial.close()
+                self._serial = None
+            self._controls["gestures"] = {}  # they may be changed from a phone meanwhile
+            self._controls["anc_cycle_mask"] = None
+        if was_connected:
+            self.on_state_change(False)
 
-            if self._serial_port:
-                try:
-                    self._serial_port.close()
-                except Exception:
-                    pass
-                self._serial_port = None
+    def _open_socket(self) -> bool:
+        if not self.target_mac:
+            return False
+        sock = _winsock.socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM)
+        if sock == -1:
+            return False
+        timeout = ctypes.c_int(2500)
+        for option in (SO_SNDTIMEO, SO_RCVTIMEO):
+            _winsock.setsockopt(
+                sock, SOL_SOCKET, option, ctypes.byref(timeout), ctypes.sizeof(timeout)
+            )
+        address = SOCKADDR_BTH()
+        size = ctypes.c_int(ctypes.sizeof(address))
+        _winsock.WSAStringToAddressW(
+            f"({self.target_mac})", AF_BTH, None, ctypes.byref(address), ctypes.byref(size)
+        )
+        ctypes.memmove(ctypes.byref(address.serviceClassId), CONTROL_SERVICE.bytes_le, 16)
+        address.port = 0  # let the service id decide
+        if _winsock.connect(sock, ctypes.byref(address), ctypes.sizeof(address)) != 0:
+            _winsock.closesocket(sock)
+            return False
+        self._socket = sock
+        return True
 
-            self._transport_type = None
+    def _open_serial(self) -> bool:
+        if not self.com_port:
+            return False
+        try:
+            self._serial = serial.Serial(self.com_port, 115200, timeout=1.5, write_timeout=1.5)
+        except (OSError, ValueError):
+            return False
+        return True
 
-        if was_connected and self.on_state_change:
-            self.on_state_change(False, "Disconnected")
+    def _greet(self):
+        """Says hello, then asks for everything the app shows."""
+        for message in (self.protocol.build_hello(), self.protocol.build_auth_token()):
+            time.sleep(0.3)
+            self._send_raw(message)
+        time.sleep(0.3)
+        for message in (
+            self.protocol.build_query_anc(),
+            self.protocol.build_query_battery(),
+            self.protocol.build_query_gestures(),
+            self.protocol.build_query_anc_cycle(),
+            self.protocol.build_query_features(),
+            self.protocol.build_query_volume_enhancer(),
+            self.protocol.build_query_dual_devices(),
+        ):
+            self._send_raw(message)
+
+    def _keep_connected(self):
+        checks = 0
+        retry_after = FIRST_RETRY
+        next_retry = 0.0
+        link_seen = False
+        while self._running:
+            if not self._connected:
+                link_seen = False
+                now = time.monotonic()
+                if now >= next_retry:
+                    if self.connect():
+                        checks = 0
+                        retry_after = FIRST_RETRY
+                    else:
+                        next_retry = now + retry_after
+                        retry_after = min(LONGEST_RETRY, retry_after * 2)
+            else:
+                retry_after = FIRST_RETRY
+                # A socket can outlive the radio link, so ask Windows too. Only trust "gone"
+                # after Windows has reported this connection as up at least once.
+                link = self.link_state()
+                if link == "connected":
+                    link_seen = True
+                elif link in ("gone", "radio_off") and link_seen:
+                    print("[Bluetooth] Windows says the earbuds are gone")
+                    self.disconnect()
+                    continue
+                checks += 1
+                if not self._controls["gestures"] and checks <= 3:
+                    self.refresh_touch_controls()
+                if checks % BATTERY_EVERY == 0:
+                    self._send_raw(self.protocol.build_query_battery())
+            time.sleep(CHECK_SECONDS)
+
+    # Messages
 
     def _send_raw(self, data: bytes) -> bool:
         if not self._connected:
             return False
         try:
-            if self._transport_type == "rfcomm" and self._sock:
-                buf = (ctypes.c_char * len(data)).from_buffer_copy(data)
-                sent = ws2_32.send(self._sock, buf, len(data), 0)
-                if sent <= 0:
-                    self.disconnect()
-                    return False
-                return sent == len(data)
-            elif self._transport_type == "serial" and self._serial_port:
-                self._serial_port.write(data)
+            if self._serial is not None:
+                self._serial.write(data)
                 return True
-        except Exception as e:
-            print(f"[Transport] Send failed: {e}")
-            self.disconnect()
-            return False
+            if self._socket is not None:
+                sent = _winsock.send(self._socket, data, len(data), 0)
+                if sent > 0:
+                    return sent == len(data)
+        except OSError as exc:
+            print(f"[Bluetooth] Couldn't send: {exc}")
+        self.disconnect()
         return False
 
-    def _recv_raw(self, max_bytes: int = 512) -> bytes:
-        if not self._connected:
-            return b""
+    def _recv_raw(self) -> bytes:
         try:
-            if self._transport_type == "rfcomm" and self._sock:
-                buf = ctypes.create_string_buffer(max_bytes)
-                recvd = ws2_32.recv(self._sock, buf, max_bytes, 0)
-                if recvd > 0:
-                    return bytes(buf.raw[:recvd])
-                elif recvd == 0:
-                    self.disconnect()
-                else:
-                    err = ws2_32.WSAGetLastError()
-                    if err != 10060:  # 10060 = WSAETIMEDOUT (normal read timeout)
-                        self.disconnect()
-            elif self._transport_type == "serial" and self._serial_port:
-                if self._serial_port.in_waiting > 0:
-                    return self._serial_port.read(self._serial_port.in_waiting)
-                else:
-                    return self._serial_port.read(1)
-        except Exception:
-            self.disconnect()
+            if self._serial is not None:
+                return self._serial.read(self._serial.in_waiting or 1)
+            if self._socket is not None:
+                buffer = ctypes.create_string_buffer(512)
+                received = _winsock.recv(self._socket, buffer, len(buffer), 0)
+                if received > 0:
+                    return buffer.raw[:received]
+                if received < 0 and _winsock.WSAGetLastError() in (WSAETIMEDOUT, WSAEWOULDBLOCK):
+                    return b""
+        except (OSError, TypeError, AttributeError) as exc:  # closed while reading
+            print(f"[Bluetooth] Couldn't read: {exc}")
+        self.disconnect()
         return b""
 
-    def _init_session(self):
-        """Send Hello & Token auth frames, then query live ANC & battery state."""
-        time.sleep(0.3)
-        self._send_raw(self.protocol.build_hello())
-        time.sleep(0.3)
-        self._send_raw(self.protocol.build_auth_token())
-        time.sleep(0.3)
-        self._send_raw(self.protocol.build_query_anc())
-        self._send_raw(self.protocol.build_query_battery())
-        self._send_raw(self.protocol.build_query_gestures())
-        self._send_raw(self.protocol.build_query_anc_cycle())
-        self._send_raw(self.protocol.build_query_in_ear())
-        self._send_raw(self.protocol.build_query_volume_enhancer())
-        self._send_raw(self.protocol.build_query_dual_devices())
+    def _ask(self, message: bytes, reply_cmd: int, timeout: float = 1.5) -> dict | None:
+        """Sends a message and waits for the answer. Never call this from the read loop."""
+        with self._ask_lock:
+            self._reply_came.clear()
+            self._reply = None
+            self._reply_cmd = reply_cmd
+            try:
+                if self._send_raw(message) and self._reply_came.wait(timeout):
+                    return self._reply
+                return None
+            finally:
+                self._reply_cmd = None
 
     def _read_loop(self):
-        """Continually reads and parses frames from the active connection."""
-        rx_buffer = bytearray()
+        pending = b""
         while self._connected and self._running:
-            chunk = self._recv_raw()
-            if not chunk:
+            received = self._recv_raw()
+            if not received:
                 time.sleep(0.05)
                 continue
+            frames, pending = BudsProtocol.parse_frames(pending + received)
+            for frame in frames:
+                self._handle_frame(frame)
+                if frame["cmd"] == self._reply_cmd:
+                    self._reply = frame
+                    self._reply_came.set()
 
-            rx_buffer.extend(chunk)
-            frames, remaining = BudsProtocol.parse_frames(bytes(rx_buffer))
-            rx_buffer = bytearray(remaining)
+    def _handle_frame(self, frame: dict):
+        mode = frame.get("anc_mode", self.current_mode)
+        if mode != self.current_mode:
+            self.current_mode = mode
+            self.on_mode_change(mode)
 
-            for f in frames:
-                self._handle_frame(f)
+        if frame.keys() & {"left", "right", "case"}:
+            for part in ("left", "right", "case"):
+                self.battery_info[part] = frame.get(part)
+                self.battery_info[f"charging_{part}"] = frame.get(f"charging_{part}", False)
+            self.on_battery_change(self.battery_info)
 
-    def _handle_frame(self, frame_info: dict):
-        # Handle hardware broadcast ANC mode
-        if "anc_mode" in frame_info:
-            new_mode = frame_info["anc_mode"]
-            print(f"[Transport] Earbuds broadcasted mode: {new_mode.name} ({new_mode.label})")
-            if new_mode != self._current_mode:
-                self._current_mode = new_mode
-                if self.on_mode_change:
-                    self.on_mode_change(self._current_mode)
+        controls = {key: frame[key] for key in (*CONTROLS, "anc_cycle_mask") if key in frame}
+        if controls or "gestures" in frame:
+            self._controls.update(controls)
+            self._controls["gestures"].update(frame.get("gestures", {}))
+            # Touch settings stay out until the buds have reported them.
+            self.on_controls_change(
+                {k: v for k, v in self._controls.items() if v not in (None, {})}
+            )
 
-        # Handle parsed battery info
-        has_batt = any(k in frame_info for k in ("left", "right", "case"))
-        if has_batt:
-            if "left" in frame_info:
-                self._battery_info["left"] = frame_info["left"]
-                self._battery_info["charging_left"] = frame_info.get("charging_left", False)
-            else:
-                self._battery_info["left"] = None
-                self._battery_info["charging_left"] = False
+        if "dual_enabled" in frame or "dual_devices" in frame:
+            self._dual_enabled = frame.get("dual_enabled", self._dual_enabled)
+            self._devices = frame.get("dual_devices", self._devices)
+            self.on_connections_change(self._dual_enabled, self._devices)
 
-            if "right" in frame_info:
-                self._battery_info["right"] = frame_info["right"]
-                self._battery_info["charging_right"] = frame_info.get("charging_right", False)
-            else:
-                self._battery_info["right"] = None
-                self._battery_info["charging_right"] = False
-
-            if "case" in frame_info:
-                self._battery_info["case"] = frame_info["case"]
-                self._battery_info["charging_case"] = frame_info.get("charging_case", False)
-            else:
-                self._battery_info["case"] = None
-                self._battery_info["charging_case"] = False
-
-            print(f"[Transport] Battery updated: {self._battery_info}")
-            if self.on_battery_change:
-                self.on_battery_change(self._battery_info)
-
-        # Handle device controls telemetry
-        ctrl_updated = False
-        if "gestures" in frame_info:
-            self._controls["gestures"].update(frame_info["gestures"])
-            ctrl_updated = True
-        if "anc_cycle_mask" in frame_info:
-            self._controls["anc_cycle_mask"] = frame_info["anc_cycle_mask"]
-            ctrl_updated = True
-        if "in_ear" in frame_info:
-            self._controls["in_ear"] = frame_info["in_ear"]
-            ctrl_updated = True
-        for k in ("volume_enhancer", "spatial_audio", "game_mode", "hi_res"):
-            if k in frame_info:
-                self._controls[k] = frame_info[k]
-                ctrl_updated = True
-        if ctrl_updated and self.on_controls_change:
-            self.on_controls_change({
-                "gestures": dict(self._controls["gestures"]),
-                "anc_cycle_mask": self._controls["anc_cycle_mask"],
-                "in_ear": self._controls["in_ear"],
-                "volume_enhancer": self._controls["volume_enhancer"],
-                "spatial_audio": self._controls["spatial_audio"],
-                "game_mode": self._controls["game_mode"],
-                "hi_res": self._controls["hi_res"],
-            })
-
-        conn_updated = False
-        if "dual_enabled" in frame_info:
-            self._connections["dual_enabled"] = frame_info["dual_enabled"]
-            conn_updated = True
-        if "dual_devices" in frame_info:
-            self._connections["devices"] = frame_info["dual_devices"]
-            conn_updated = True
-        if conn_updated and self.on_connections_change:
-            self.on_connections_change({
-                "dual_enabled": self._connections["dual_enabled"],
-                "devices": list(self._connections["devices"]),
-            })
-
-    def set_gesture(self, side: str, gesture: str, action: int) -> bool:
-        pkt = self.protocol.build_set_gesture(side, gesture, action)
-        if self._send_raw(pkt):
-            self._controls["gestures"][(side, gesture)] = action
-            return True
-        return False
-
-    def set_anc_cycle_mask(self, mask: int) -> bool:
-        pkt = self.protocol.build_set_anc_cycle(mask)
-        if self._send_raw(pkt):
-            self._controls["anc_cycle_mask"] = mask & 0x07
-            return True
-        return False
-
-    def set_in_ear_detection(self, enabled: bool) -> bool:
-        pkt = self.protocol.build_set_in_ear(enabled)
-        if self._send_raw(pkt):
-            self._controls["in_ear"] = enabled
-            return True
-        return False
-
-    def set_volume_enhancer(self, enabled: bool) -> bool:
-        pkt = self.protocol.build_set_volume_enhancer(enabled)
-        if self._send_raw(pkt):
-            self._controls["volume_enhancer"] = enabled
-            return True
-        return False
-
-    def set_spatial_audio(self, enabled: bool) -> bool:
-        pkt = self.protocol.build_set_feature(self.protocol.FEATURE_SPATIAL_AUDIO, enabled)
-        if self._send_raw(pkt):
-            self._controls["spatial_audio"] = enabled
-            return True
-        return False
-
-    def set_game_mode(self, enabled: bool) -> bool:
-        pkt = self.protocol.build_set_feature(self.protocol.FEATURE_GAME_MODE, enabled)
-        if self._send_raw(pkt):
-            self._controls["game_mode"] = enabled
-            return True
-        return False
-
-    def set_hi_res(self, enabled: bool) -> bool:
-        pkt = self.protocol.build_set_feature(self.protocol.FEATURE_HI_RES, enabled)
-        if self._send_raw(pkt):
-            self._controls["hi_res"] = enabled
-            return True
-        return False
-
-    def set_dual_connection(self, enabled: bool) -> bool:
-        pkt = self.protocol.build_set_dual_connection(enabled)
-        if self._send_raw(pkt):
-            self._connections["dual_enabled"] = enabled
-            return True
-        return False
-
-    def refresh_dual_devices(self) -> bool:
-        if not self._connected:
-            return False
-        ok1 = self._send_raw(self.protocol.build_query_in_ear())
-        ok2 = self._send_raw(self.protocol.build_query_dual_devices())
-        return ok1 or ok2
-
-    def device_action(self, mac_raw: bytes, action: int) -> bool:
-        pkt = self.protocol.build_device_action(mac_raw, action)
-        if self._send_raw(pkt):
-            def _requery():
-                time.sleep(0.5)
-                if self._connected:
-                    self._send_raw(self.protocol.build_query_dual_devices())
-            threading.Thread(target=_requery, daemon=True).start()
-            return True
-        return False
+    # Settings on the earbuds
 
     def set_anc_mode(self, mode: ANCMode) -> bool:
-        """Sends command to change ANC mode."""
-        print(f"[Transport] Requesting mode: {mode.name} ({mode.label})")
-        packet = self.protocol.build_set_anc(mode)
-        sent = self._send_raw(packet)
-        if sent:
-            # Optimistically update current mode
-            self._current_mode = mode
-            if self.on_mode_change:
-                self.on_mode_change(self._current_mode)
-            return True
-        return False
+        if not self._send_raw(self.protocol.build_set_anc(mode)):
+            return False
+        self.current_mode = mode
+        self.on_mode_change(mode)
+        return True
 
-    def _monitor_loop(self):
-        """Background thread that checks connection and polls battery."""
-        poll_count = 0
-        while self._running:
-            if not self._connected:
-                # Try to connect
-                self.connect()
-            else:
-                poll_count += 1
-                # Poll battery every 16 seconds (4 ticks * 4 sec)
-                if poll_count >= 4:
-                    poll_count = 0
-                    try:
-                        self._send_raw(self.protocol.build_query_battery())
-                    except Exception:
-                        pass
-            time.sleep(4.0)
+    @staticmethod
+    def _refused(answer: dict | None) -> bool:
+        return bool(answer) and answer["payload"][:1] not in (b"", b"\x00")
 
-    def stop(self):
-        self._running = False
-        self.disconnect()
+    def set_gesture(self, side: str, gesture: str, action: int) -> bool:
+        """True only if the buds really stored it: they answer, then the setting is read back."""
+        protocol = self.protocol
+        answer = self._ask(
+            protocol.build_set_gesture(side, gesture, action), protocol.RSP_ACK_GESTURE
+        )
+        if self._refused(answer):
+            return False
+        stored = self._ask(protocol.build_query_gestures(), protocol.RSP_QUERY_GESTURES)
+        if stored and (side, gesture) in stored.get("gestures", {}):
+            return stored["gestures"][side, gesture] == action
+        return answer is not None
+
+    def set_anc_cycle_mask(self, mask: int) -> bool:
+        protocol = self.protocol
+        answer = self._ask(protocol.build_set_anc_cycle(mask), protocol.RSP_ACK_ANC)
+        if self._refused(answer):
+            return False
+        stored = self._ask(protocol.build_query_anc_cycle(), protocol.RSP_QUERY_ANC)
+        if stored and "anc_cycle_mask" in stored:
+            return stored["anc_cycle_mask"] == mask
+        return answer is not None
+
+    def refresh_touch_controls(self):
+        """Asks again, in case they were changed from a phone. The answer updates the pages."""
+        self._send_raw(self.protocol.build_query_gestures())
+        self._send_raw(self.protocol.build_query_anc_cycle())
+
+    def _set_control(self, name: str, enabled: bool, message: bytes) -> bool:
+        if not self._send_raw(message):
+            return False
+        self._controls[name] = enabled
+        return True
+
+    def _set_feature(self, name: str, enabled: bool) -> bool:
+        return self._set_control(name, enabled, self.protocol.build_set_feature(name, enabled))
+
+    def set_in_ear_detection(self, enabled: bool) -> bool:
+        return self._set_feature("in_ear", enabled)
+
+    def set_spatial_audio(self, enabled: bool) -> bool:
+        return self._set_feature("spatial_audio", enabled)
+
+    def set_game_mode(self, enabled: bool) -> bool:
+        return self._set_feature("game_mode", enabled)
+
+    def set_hi_res(self, enabled: bool) -> bool:
+        return self._set_feature("hi_res", enabled)
+
+    def set_volume_enhancer(self, enabled: bool) -> bool:
+        message = self.protocol.build_set_volume_enhancer(enabled)
+        return self._set_control("volume_enhancer", enabled, message)
+
+    def set_dual_connection(self, enabled: bool) -> bool:
+        if not self._send_raw(self.protocol.build_set_feature("dual_enabled", enabled)):
+            return False
+        self._dual_enabled = enabled
+        return True
+
+    def refresh_dual_devices(self):
+        self._send_raw(self.protocol.build_query_features())
+        self._send_raw(self.protocol.build_query_dual_devices())
+
+    def device_action(self, mac: bytes, action: int):
+        if self._send_raw(self.protocol.build_device_action(mac, action)):
+            time.sleep(0.5)
+            self._send_raw(self.protocol.build_query_dual_devices())

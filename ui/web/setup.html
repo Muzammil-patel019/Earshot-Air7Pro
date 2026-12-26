@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Earshot Setup</title>
+    <script src="js/load.js" data-styles="tokens base styles setup" data-scripts="state motion buds3d setup"></script>
+  </head>
+  <body>
+    <main id="setup" class="setup" data-step="choose">
+      <section id="intro" class="panel intro">
+        <div id="glow" class="glow" aria-hidden="true"><b></b><b></b><b></b></div>
+        <div class="intro-text">
+          <h1 id="title" class="hero-word">Earshot</h1>
+          <p id="about" class="hero-sub" aria-live="polite"></p>
+        </div>
+        <div class="intro-case" aria-hidden="true">
+          <canvas id="case" class="buds-3d"></canvas>
+        </div>
+      </section>
+
+      <div class="steps">
+        <section class="step choose">
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">Desktop shortcut</div>
+              <div class="row-hint">An icon on your desktop</div>
+            </div>
+            <button class="pill-switch" role="switch" data-choice="desktop" aria-label="Desktop shortcut"></button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">Start with Windows</div>
+              <div class="row-hint">Opens quietly in the tray</div>
+            </div>
+            <button class="pill-switch" role="switch" data-choice="startup" aria-label="Start with Windows"></button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">Start menu shortcut</div>
+              <div class="row-hint">So you can search for it</div>
+            </div>
+            <button class="pill-switch" role="switch" data-choice="startMenu" aria-label="Start menu shortcut"></button>
+          </div>
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">Equalizer APO</div>
+              <div id="equalizer-hint" class="row-hint">Needed for the equalizer</div>
+            </div>
+            <button id="equalizer" class="pill-switch" role="switch" data-choice="equalizer" aria-label="Equalizer APO"></button>
+            <span id="equalizer-there" class="tag ok" hidden>Installed</span>
+          </div>
+        </section>
+
+        <section class="step progress">
+          <div id="progress" class="ruler ruler-x" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"></div>
+        </section>
+
+        <section class="step done">
+          <div class="row">
+            <div class="row-text">
+              <div class="row-title">Open Earshot now</div>
+              <div class="row-hint">Take your buds out of the case to connect</div>
+            </div>
+            <button id="open" class="pill-switch on" role="switch" aria-checked="true" aria-label="Open Earshot now"></button>
+          </div>
+        </section>
+      </div>
+
+      <footer class="setup-foot">
+        <span id="folder" class="mono"></span>
+        <button id="cancel" class="btn btn-quiet">Cancel</button>
+        <button id="next" class="btn btn-solid">Install</button>
+      </footer>
+    </main>
+  </body>
+</html>

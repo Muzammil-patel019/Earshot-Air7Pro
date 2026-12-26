@@ -1,0 +1,261 @@
+/* The flyout above the tray icon */
+
+button {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.flyout {
+  overflow: hidden;
+  position: relative;
+  height: 100%;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.glow {
+  position: absolute;
+  inset: 30% -20% -40%;
+  background: radial-gradient(closest-side, var(--signal), transparent);
+  opacity: 0;
+  transition: opacity 900ms ease;
+  pointer-events: none;
+}
+.is-on .glow {
+  opacity: calc(var(--glow) * 0.7);
+}
+
+.hdr {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hdr-info {
+  min-width: 0;
+  padding-left: 2px;
+}
+.hdr-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hdr-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+}
+.is-on .status-dot {
+  background: var(--live);
+  border-color: var(--live);
+}
+.btn-reconnect {
+  border-radius: 5px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.is-on .btn-reconnect {
+  display: none;
+}
+.hdr-actions {
+  flex: none;
+  margin: -4px -6px 0 0;
+  display: flex;
+}
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  transition:
+    background-color var(--t-press),
+    color var(--t-press),
+    transform var(--t-press);
+}
+.icon-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+#btn-exit:hover {
+  color: var(--low-text);
+}
+.icon-btn:active {
+  transform: scale(0.94);
+}
+.icon-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lanes {
+  position: relative;
+  padding: 0 2px;
+  display: grid;
+  gap: 12px;
+}
+.lane {
+  --c: var(--signal);
+  display: grid;
+  grid-template-columns: 36px 1fr 12px 36px;
+  align-items: center;
+  gap: 6px;
+}
+#lane-case {
+  --c: var(--text-2);
+}
+.lane.is-charging {
+  --c: var(--live) !important;
+}
+.lane.is-low {
+  --c: var(--low) !important;
+}
+.lane-name {
+  color: var(--text-2);
+}
+.ticks {
+  height: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ticks i {
+  position: relative;
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--track);
+  transition: transform var(--t-move) var(--snap) calc(var(--w) * 12ms);
+}
+.ticks i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--c);
+  opacity: 0;
+  transition: opacity var(--t-state) calc(var(--w) * 12ms);
+}
+.ticks i.on::after {
+  opacity: 1;
+}
+.ticks i.head {
+  transform: scale(1.5, 1.4);
+}
+.chg {
+  grid-column: 3;
+  line-height: 0;
+}
+.chg svg {
+  width: 11px;
+  height: 11px;
+  fill: var(--live-text);
+}
+.pct {
+  grid-column: 4;
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.is-empty .pct {
+  font-weight: 400;
+  color: var(--text-2);
+}
+.is-low .pct {
+  color: var(--low-text);
+}
+
+.controls-stack {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  transition: opacity var(--t-state);
+}
+.controls-stack.disconnected {
+  opacity: 0.45;
+}
+.segmented {
+  position: relative;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+.segmented-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: var(--radius-pill);
+  background: var(--thumb);
+  transition: transform var(--t-move) var(--snap);
+}
+.seg-btn {
+  position: relative;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  transition: color var(--t-state);
+}
+.seg-btn:hover,
+.anc-pill:hover {
+  color: var(--text);
+}
+.seg-btn.active {
+  color: var(--thumb-text);
+}
+.anc-levels-wrap {
+  transition: opacity var(--t-state);
+}
+.anc-levels-wrap.is-idle {
+  opacity: 0.5;
+}
+.anc-levels {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+}
+.anc-pill {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  transition:
+    color var(--t-state),
+    box-shadow var(--t-state),
+    transform var(--t-press);
+}
+.anc-pill:active {
+  transform: scale(0.97);
+}
+.anc-pill.active {
+  color: var(--signal-text);
+  box-shadow: inset 0 0 0 1px var(--signal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after {
+    transition: none !important;
+  }
+}

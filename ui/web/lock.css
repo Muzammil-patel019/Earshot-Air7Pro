@@ -1,0 +1,77 @@
+/* The countdown before the PC locks */
+
+body {
+  line-height: normal;
+}
+main {
+  position: relative;
+  height: 100%;
+  padding: 22px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+/* 60 ticks that empty as the time runs out */
+.ring {
+  position: relative;
+  width: 108px;
+  height: 108px;
+}
+.ring i {
+  position: absolute;
+  top: 0;
+  left: 53px;
+  width: 2px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--track);
+  transform-origin: 1px 54px;
+  transform: rotate(calc(var(--n) * 6deg));
+}
+.ring i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--signal);
+  transition: opacity var(--t-state);
+}
+.ring i.off::after {
+  opacity: 0;
+}
+#count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 44px;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+h1 {
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+button {
+  width: 100%;
+  height: 40px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--thumb);
+  color: var(--thumb-text);
+  font: 500 14px var(--font-sans);
+  cursor: pointer;
+  transition: transform var(--t-press);
+}
+button:active {
+  transform: scale(0.97);
+}

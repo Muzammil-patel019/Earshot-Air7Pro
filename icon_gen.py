@@ -1,145 +1,107 @@
-"""
-Generates clean, high-resolution icons for System Tray, GUI, and the Hero Earbuds graphic using Pillow.
+"""Draws the Earshot mark and every icon made from it, using Pillow.
+
+The mark is one line that is both a lowercase e and an ear, with an earbud sitting in it.
+Run this file to redraw all the icons after changing the shape or colours below.
 """
 
-from PIL import Image, ImageDraw, ImageFilter
+import math
 import os
+from itertools import pairwise
 
-def create_earbud_icon(color: tuple, bg_circle: bool = True, size: int = 64) -> Image.Image:
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+from PIL import Image, ImageDraw
+
+INK = (242, 241, 238, 255)
+TILE = (22, 22, 22, 255)
+TILE_EDGE = (58, 58, 57, 255)
+SIGNAL = (255, 106, 61, 255)  # the earbud, and noise cancelling in the tray
+LIVE = (61, 220, 132, 255)  # transparency
+MUTED = (150, 150, 147, 255)  # noise control off, or not connected
+
+# The shape, on a 256 x 256 tile: a big circle for the ear, a small one for the lobe.
+EAR, EAR_R = (128, 104), 56
+LOBE, LOBE_R = (125, 181), 27
+BAR_DROP = 9  # the bar sits this far below the middle of the ear
+BUD_X = 114
+LINE = 24
+BUD_R = 17.8
+BEND = 15  # degrees; how much the neck curves in
+
+
+def outline(steps: int = 64) -> list:
+    """Points along the line, from the bud to the tip of the lobe."""
+    (ex, ey), (lx, ly) = EAR, LOBE
+    away = math.atan2(ly - ey, lx - ex) + math.acos((EAR_R - LOBE_R) / math.dist(EAR, LOBE))
+    leave, join = away - math.radians(BEND) * 0.9, away + math.radians(BEND) * 0.9
+    start = math.asin(BAR_DROP / EAR_R)
+
+    def on(centre, radius, angle):
+        return centre[0] + radius * math.cos(angle), centre[1] + radius * math.sin(angle)
+
+    points = [(BUD_X, ey + BAR_DROP)]
+    sweep = start + 2 * math.pi - leave
+    points += [on(EAR, EAR_R, start - sweep * i / steps) for i in range(steps + 1)]
+    a, b = points[-1], on(LOBE, LOBE_R, join)
+    reach = math.dist(a, b) * 0.4
+    a2 = (a[0] + reach * math.sin(leave), a[1] - reach * math.cos(leave))
+    b2 = (b[0] - reach * math.sin(join), b[1] + reach * math.cos(join))
+    for i in range(1, steps + 1):
+        t = i / steps
+        w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t**3)
+        points.append(
+            tuple(sum(k * p[n] for k, p in zip(w, (a, a2, b2, b), strict=True)) for n in (0, 1))
+        )
+    end = math.radians(-2)
+    points += [on(LOBE, LOBE_R, join + (end - join) * i / steps) for i in range(1, steps + 1)]
+    return points
+
+
+def draw_icon(size: int, ink=INK, bud=SIGNAL, tile=True) -> Image.Image:
+    # Small sizes get a bigger, bolder mark so it stays readable.
+    small = max(0.0, min(1.0, (48 - size) / 32))
+    zoom = 1 + 0.2 * small
+    over = max(4, 1024 // size)
+    k = size * over / 256
+    img = Image.new("RGBA", (size * over, size * over), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-
-    if bg_circle:
-        pad = int(size * 0.08)
-        draw.ellipse([pad, pad, size - pad, size - pad], fill=(245, 247, 250, 240), outline=color, width=max(2, int(size * 0.06)))
-
-    # Draw Earbud glyph
-    head_left = int(size * 0.32)
-    head_top = int(size * 0.26)
-    head_right = int(size * 0.68)
-    head_bottom = int(size * 0.56)
-    draw.ellipse([head_left, head_top, head_right, head_bottom], fill=color)
-
-    stem_left = int(size * 0.44)
-    stem_top = int(size * 0.46)
-    stem_right = int(size * 0.56)
-    stem_bottom = int(size * 0.78)
-    draw.rounded_rectangle([stem_left, stem_top, stem_right, stem_bottom], radius=int(size * 0.05), fill=color)
-
-    accent_r = int(size * 0.055)
-    accent_x = int(size * 0.60)
-    accent_y = int(size * 0.36)
-    draw.ellipse([accent_x - accent_r, accent_y - accent_r, accent_x + accent_r, accent_y + accent_r], fill=(255, 255, 255, 235))
-
-    return img
-
-
-def create_hero_earbuds_graphic(width: int = 240, height: int = 120) -> Image.Image:
-    """
-    Creates a clean, modern, 4x-supersampled minimalist illustration of a pair of
-    Realme Buds Air 7 earbuds with soft shadows (inspired by Bose QC Earbuds UI).
-    """
-    scale = 4
-    w, h = width * scale, height * scale
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-
-    # Soft shadow layer
-    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    s_draw = ImageDraw.Draw(shadow)
-    s_draw.ellipse([int(w * 0.23), int(h * 0.76), int(w * 0.43), int(h * 0.87)], fill=(15, 23, 42, 34))
-    s_draw.ellipse([int(w * 0.57), int(h * 0.76), int(w * 0.77), int(h * 0.87)], fill=(15, 23, 42, 34))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=6 * scale))
-    img = Image.alpha_composite(img, shadow)
-
-    def draw_single_bud(is_right: bool) -> Image.Image:
-        bud = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(bud)
-
-        # Coordinates centered around left or right position
-        cx = int(w * (0.64 if is_right else 0.36))
-        cy = int(h * 0.36)
-        dir_sign = -1 if is_right else 1
-
-        # Silicone ear tip (pointing inward)
-        tip_cx = cx + dir_sign * int(w * 0.068)
-        tip_cy = cy + int(h * 0.01)
-        d.ellipse(
-            [tip_cx - 26 * scale, tip_cy - 18 * scale, tip_cx + 26 * scale, tip_cy + 18 * scale],
-            fill=(55, 65, 81, 255),
-            outline=(31, 41, 55, 255),
-            width=2 * scale
+    if tile:
+        box = (0, 0, size * over - 1, size * over - 1)
+        draw.rounded_rectangle(
+            box, radius=58 * k, fill=TILE, outline=TILE_EDGE, width=round(max(2.5 * k, over * 0.6))
         )
 
-        # Stem
-        stem_x = cx - dir_sign * int(w * 0.018)
-        d.rounded_rectangle(
-            [stem_x - 10 * scale, cy + 4 * scale, stem_x + 10 * scale, cy + 56 * scale],
-            radius=9 * scale,
-            fill=(30, 41, 59, 255),
-            outline=(15, 23, 42, 255),
-            width=2 * scale
-        )
-        # Subtle metallic highlight on stem
-        d.rounded_rectangle(
-            [stem_x - 4 * scale, cy + 12 * scale, stem_x + 1 * scale, cy + 48 * scale],
-            radius=3 * scale,
-            fill=(100, 116, 139, 150)
-        )
+    def dot(x, y, r, colour):
+        x, y, r = (128 + (x - 128) * zoom) * k, (128 + (y - 128) * zoom) * k, r * zoom * k
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=colour)
 
-        # Main rounded head
-        d.ellipse(
-            [cx - 28 * scale, cy - 26 * scale, cx + 28 * scale, cy + 26 * scale],
-            fill=(38, 48, 66, 255),
-            outline=(15, 23, 42, 255),
-            width=2 * scale
-        )
-        # Top-left glossy highlight
-        d.ellipse(
-            [cx - 18 * scale, cy - 19 * scale, cx + 8 * scale, cy - 2 * scale],
-            fill=(148, 163, 184, 90)
-        )
-        # Acoustic mesh / mic accent
-        dot_x = cx - dir_sign * 8 * scale
-        d.ellipse(
-            [dot_x - 4 * scale, cy - 4 * scale, dot_x + 4 * scale, cy + 4 * scale],
-            fill=(14, 165, 233, 210)
-        )
-
-        return bud
-
-    img = Image.alpha_composite(img, draw_single_bud(is_right=False))
-    img = Image.alpha_composite(img, draw_single_bud(is_right=True))
-
-    return img.resize((width, height), Image.LANCZOS)
+    points = outline()
+    width = LINE * (1 + 0.12 * small)
+    for (x0, y0), (x1, y1) in pairwise(points):
+        n = max(1, math.ceil(math.dist((x0, y0), (x1, y1)) * k))
+        for i in range(n + 1):
+            dot(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, width / 2, ink)
+    dot(*points[0], BUD_R * (1 + 0.2 * small), bud)
+    return img.resize((size, size), Image.LANCZOS)
 
 
 def generate_all_icons(output_dir: str):
     os.makedirs(output_dir, exist_ok=True)
+    for name, ink, bud in (
+        ("icon_anc.png", INK, SIGNAL),
+        ("icon_transparency.png", INK, LIVE),
+        ("icon_normal.png", INK, MUTED),
+        ("icon_disconnected.png", MUTED, TILE_EDGE),
+    ):
+        draw_icon(32, ink, bud).save(os.path.join(output_dir, name))
+    draw_icon(256).save(os.path.join(output_dir, "app_logo.png"))
+    sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+    icons = [draw_icon(s) for s in sizes]
+    icons[-1].save(
+        os.path.join(output_dir, "app_icon.ico"),
+        format="ICO",
+        sizes=[(s, s) for s in sizes],
+        append_images=icons[:-1],
+    )
 
-    # Colors
-    TEAL = (14, 165, 233, 255)      # ANC active (clean cyan/blue)
-    GREEN = (16, 185, 129, 255)     # Transparency active (clean emerald)
-    SLATE = (71, 85, 105, 255)      # Normal mode
-    ORANGE = (245, 158, 11, 255)    # Disconnected
-
-    icons = {
-        "icon_anc.png": create_earbud_icon(TEAL),
-        "icon_transparency.png": create_earbud_icon(GREEN),
-        "icon_normal.png": create_earbud_icon(SLATE),
-        "icon_disconnected.png": create_earbud_icon(ORANGE),
-        "hero_buds.png": create_hero_earbuds_graphic(240, 118),
-    }
-
-    for name, img in icons.items():
-        path = os.path.join(output_dir, name)
-        img.save(path)
-
-    # Also save .ico
-    app_ico_path = os.path.join(output_dir, "app_icon.ico")
-    icons["icon_anc.png"].save(app_ico_path, format="ICO", sizes=[(64, 64), (48, 48), (32, 32), (16, 16)])
-
-    return icons
 
 if __name__ == "__main__":
-    generate_all_icons(os.path.dirname(__file__))
-    print("Generated all icons and hero graphic successfully!")
+    generate_all_icons(os.path.dirname(os.path.abspath(__file__)))

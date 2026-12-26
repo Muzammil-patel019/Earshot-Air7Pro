@@ -1,0 +1,222 @@
+/* The card that slides in when the buds connect */
+
+.card {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.edge {
+  border-radius: 8px;
+}
+/* The colour of the battery status rises from the base. */
+.glow {
+  --tone: var(--signal);
+  position: absolute;
+  inset: 38% -25% -46%;
+  background: radial-gradient(closest-side, var(--tone), transparent);
+  opacity: 0;
+  transition: opacity 900ms ease 500ms;
+  pointer-events: none;
+}
+.is-in .glow {
+  opacity: var(--glow);
+}
+.glow[data-tone="live"] {
+  --tone: var(--live);
+}
+.glow[data-tone="low"] {
+  --tone: var(--low);
+}
+
+#open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+.scene {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  width: 100%;
+  height: 222px;
+  pointer-events: none;
+}
+.scene canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.scene canvas:not(.is-missing) ~ img {
+  display: none;
+}
+.scene img {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  width: 112px;
+  translate: -112px 8px;
+}
+.scene img + img {
+  translate: 0 0;
+}
+
+.head {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  right: 56px;
+  pointer-events: none;
+}
+#name {
+  font-size: 15px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+}
+#close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--text-2);
+  transition:
+    background-color var(--t-press),
+    color var(--t-press);
+}
+#close:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+#close svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.levels {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  pointer-events: none;
+}
+.level {
+  --c: var(--signal);
+  opacity: 0;
+  transform: translateY(8px);
+}
+.is-in .level {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--t-page) var(--soft),
+    transform var(--t-page) var(--soft);
+  transition-delay: calc(var(--i) * 60ms + 420ms);
+}
+#level-case {
+  --c: var(--text-2);
+}
+.level.is-charging {
+  --c: var(--live) !important;
+}
+.level.is-low {
+  --c: var(--low) !important;
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.line span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.line b {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.line svg {
+  display: none;
+  width: 10px;
+  height: 10px;
+  margin-left: 5px;
+  fill: currentColor;
+}
+.is-charging .line svg {
+  display: inline;
+}
+.is-low .line b {
+  color: var(--low-text);
+}
+.is-charging .line span {
+  color: var(--live-text);
+}
+.is-empty .line b {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+.ticks {
+  height: 20px;
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ticks i {
+  position: relative;
+  width: 2px;
+  height: 14px;
+  border-radius: 1px;
+  background: var(--track);
+}
+.ticks i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--c);
+  opacity: 0;
+  transition: opacity var(--t-state) calc(var(--w) * 24ms + 560ms);
+}
+.is-in .ticks i.on::after {
+  opacity: 1;
+}
+.ticks i.last {
+  transform: scale(1.5, 1.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after {
+    transition: none !important;
+  }
+}

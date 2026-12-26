@@ -1,156 +1,136 @@
-/*
- * Design Tokens — realme Buds Air 7 (Flat, Minimal, Precise)
- * Local variable fonts:
- *   1) Outfit (Display & Large Numerals)
- *   2) Plus Jakarta Sans (Body & Controls)
- *   3) JetBrains Mono (Values, Readouts, UUIDs, Chips & Hints)
- */
+/* Colours, type and motion. Geist is for text and numbers, Geist Mono for scales and units. */
 
 @font-face {
-  font-family: "Outfit";
-  src: url("fonts/Outfit-Variable.woff2") format("woff2");
+  font-family: "Geist";
+  src: url("fonts/Geist-Variable.woff2") format("woff2");
   font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
+  font-display: block;
 }
 
 @font-face {
-  font-family: "Plus Jakarta Sans";
-  src: url("fonts/PlusJakartaSans-Variable.woff2") format("woff2");
-  font-weight: 200 800;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("fonts/JetBrainsMono-Variable.woff2") format("woff2");
-  font-weight: 100 800;
-  font-style: normal;
-  font-display: swap;
+  font-family: "Geist Mono";
+  src: url("fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
 }
 
 :root {
-  /* Typography */
-  --font-display: "Outfit", sans-serif;
-  --font-sans: "Plus Jakarta Sans", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
-  --text-hero: clamp(28px, 2.3vw, 36px);
-  --text-title: clamp(18px, 1.3vw, 22px);
-  --text-sub: 15px;
-  --text-body: 14px;
-  --text-sec: 13px;
-  --text-label: 11px;
+  --font-sans: "Geist", "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", "Consolas", monospace;
 
-  /* 8px Grid */
-  --space-1: 8px;
-  --space-2: 16px;
-  --space-3: 24px;
-  --space-4: 32px;
-  --page-pad: 24px;
-  --card-pad: 24px;
-  --card-gap: 16px;
-  --content-max: 1100px;
-
-  /* Radii */
-  --radius-card: 24px;
-  --radius-nested: 32px;
-  --radius-charging: 36px;
-  --radius-control: 12px;
-  --radius-squircle: 14px;
+  --radius-panel: 28px;
+  --radius-tray: 16px;
+  --radius-control: 14px;
   --radius-pill: 999px;
 
-  /* Sidebar */
-  --sidebar-w-expanded: 260px;
-  --sidebar-w-collapsed: 64px;
-  --nav-item-h: 44px;
+  /* Springs: snap overshoots by about 4%, soft never does. */
+  --snap: linear(
+    0,
+    0.064,
+    0.209,
+    0.383,
+    0.554,
+    0.703,
+    0.822,
+    0.911,
+    0.971,
+    1.009,
+    1.029,
+    1.038,
+    1.038,
+    1.034,
+    1.027,
+    1.02,
+    1.014,
+    1.009,
+    1.005,
+    1.002,
+    1
+  );
+  --soft: linear(
+    0,
+    0.042,
+    0.136,
+    0.251,
+    0.368,
+    0.477,
+    0.574,
+    0.657,
+    0.727,
+    0.784,
+    0.831,
+    0.868,
+    0.897,
+    0.921,
+    0.939,
+    0.953,
+    0.964,
+    0.973,
+    0.984,
+    0.991,
+    0.996,
+    1
+  );
+  --t-press: 120ms;
+  --t-state: 240ms;
+  --t-move: 420ms;
+  --t-page: 360ms;
 
-  /* Motion */
-  --dur-fast: 120ms;
-  --dur-out: 140ms;
-  --dur-in: 220ms;
-  --dur-slide: 240ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --stagger-step: 28ms;
-
-  /* Accents (used sparingly, never decorative) */
-  --blue: #3B7BF6;
-  --sky: #5B9BF5;
-  --red: #FF3B3B;
-  --amber: #FBAF1C;
-  --cyan: #4FD8FF;
-  --indigo: #4B3FE0;
-  --indigo-deep: #1B1470;
-
-  /* Dark Theme (Default) */
-  --bg: #0B0C10;
-  --sidebar-bg: #0B0C10;
-  --surface-1: #111216;
-  --surface-2: #1C1C1E;
-  --surface-3: #272727;
-  --selection: #1C1C1E;
-  --icon-tile: #272727;
-  --tile-shadow: none;
-  --border: #23252B;
-  --divider: #26272C;
-  --track: #2A2A2C;
-  --pill-grey: #4A4A4A;
-  --text: #FFFFFF;
-  --text-2: #A0A3AB;
-  --text-3: #6B6E76;
-  --thumb: #D9D9DE;
-  --active-thumb: #F2F2F4;
-  --active-thumb-text: #111111;
-  --btn-primary-bg: #F2F2F4;
-  --btn-primary-fg: #111111;
-  --btn-secondary-bg: #4A4A4A;
-  --btn-secondary-fg: #FFFFFF;
-  --arc-case: #FFFFFF;
-  --popover-bg: #16171C;
-  --green: #22C55E;
+  --bg: #111111;
+  --side: linear-gradient(var(--bg), #171717 160px); /* starts in the title bar's colour */
+  --surface-1: #181818;
+  --surface-2: #1f1f1f;
+  --surface-3: #2a2a2a;
+  --track: #303030;
+  --switch-off: #5c5c5a;
+  --hair: rgba(255, 255, 255, 0.08);
+  --edge-lit: rgba(255, 255, 255, 0.34);
+  --edge-dim: rgba(255, 255, 255, 0.06);
+  --edge-mid: rgba(255, 255, 255, 0.2);
+  --edge-beam: rgba(255, 255, 255, 0.75);
+  --text: #f5f5f3;
+  --text-2: #a3a3a0;
+  --text-3: #70706d; /* decoration only */
+  --icon-body: #6b6b69;
+  --icon-lit: #f5f5f3;
+  --thumb: #f5f5f3;
+  --thumb-text: #111111;
+  --signal: #ff6a3d; /* levels, playheads, the one active thing */
+  --signal-text: #ff7a52;
+  --live: #3ddc84; /* connected and charging */
+  --live-text: #3ddc84;
+  --low: #ff3b4e; /* low battery and destructive actions */
+  --low-text: #ff6472;
+  --glow: 0.3;
+  --pop-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
 }
 
-/* Light Theme (Ref 1 / Ref 7) */
 :root[data-theme="light"] {
-  --bg: #ECECEC;
-  --sidebar-bg: #FAFAFA;
-  --surface-1: #FAFAFA;
-  --surface-2: #FFFFFF;
-  --surface-3: #F2F2F2;
-  --selection: #F2F2F2;
-  --icon-tile: #FFFFFF;
-  --tile-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
-  --border: #DCDFE4;
-  --divider: #E6E8EC;
-  --track: #D4D7DF;
-  --pill-grey: #DCDCE0;
-  --text: #111111;
-  --text-2: #52565E;
-  --text-3: #7A7E87;
-  --thumb: #FFFFFF;
-  --active-thumb: #FFFFFF;
-  --active-thumb-text: #111111;
-  --btn-primary-bg: #111111;
-  --btn-primary-fg: #FFFFFF;
-  --btn-secondary-bg: #E4E4E7;
-  --btn-secondary-fg: #111111;
-  --arc-case: #111111;
-  --popover-bg: #FFFFFF;
-  --green: #16A34A;
-}
-
-@media (min-width: 1600px) {
-  :root {
-    --content-max: 1200px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --dur-fast: 0ms;
-    --dur-out: 0ms;
-    --dur-in: 0ms;
-    --dur-slide: 0ms;
-    --stagger-step: 0ms;
-  }
+  --bg: #efeeeb;
+  --side: linear-gradient(var(--bg), #f5f4f2 160px);
+  --surface-1: #fafaf8;
+  --surface-2: #f1f0ed;
+  --surface-3: #e4e3df;
+  --track: #d3d2cd;
+  --switch-off: #8f8e88;
+  --hair: rgba(20, 20, 19, 0.1);
+  --edge-lit: rgba(20, 20, 19, 0.3);
+  --edge-dim: rgba(20, 20, 19, 0.07);
+  --edge-mid: rgba(20, 20, 19, 0.18);
+  --edge-beam: rgba(20, 20, 19, 0.6);
+  --text: #141413;
+  --text-2: #5c5c58;
+  --text-3: #8f8f89;
+  --icon-body: #a5a49e;
+  --icon-lit: #141413;
+  --thumb: #141413;
+  --thumb-text: #fafaf8;
+  --signal: #f2551f;
+  --signal-text: #b23a0d;
+  --live: #17a35a;
+  --live-text: #0f7a43;
+  --low: #d92840;
+  --low-text: #c01d34;
+  --glow: 0.2;
+  --pop-shadow: 0 18px 50px rgba(20, 20, 19, 0.16);
 }

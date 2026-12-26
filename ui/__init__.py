@@ -1,1 +1,1 @@
-"""UI package for Realme Buds Air 7 Windows 11 app."""
+"""The pages of the app, and the equalizer behind one of them."""

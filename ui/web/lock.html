@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Walk-away lock</title>
+    <script src="js/load.js" data-styles="tokens base lock" data-scripts="state lock"></script>
+  </head>
+  <body>
+    <main>
+      <div class="edge" aria-hidden="true"></div>
+      <div class="ring" id="ring">
+        <div id="count" role="timer">10</div>
+      </div>
+      <div role="alert">
+        <h1>Locking your PC</h1>
+        <p>Your earbuds went out of range.<br />Move the mouse or press a key to stay unlocked.</p>
+      </div>
+      <button id="stay">Stay unlocked</button>
+    </main>
+  </body>
+</html>

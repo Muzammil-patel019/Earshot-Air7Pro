@@ -1,671 +1,415 @@
-"""
-Windows 11 Flat, Minimal UI powered by pywebview (Edge WebView2) + plain HTML/CSS/JS.
-Preserves the exact public API expected by app.py while keeping Bluetooth/RFCOMM,
-protocol, tray, and installer logic completely separate.
-"""
+"""The app's windows: main window, tray flyout, walk-away countdown and connection card."""
 
 import ctypes
-from ctypes import wintypes
 import json
 import os
 import sys
 import threading
 import time
-import winreg
-from typing import Callable, Dict, Optional
+from collections.abc import Callable
 
 import webview
 
+import connect_card
+import live_code
+import settings
+import windows
+from battery import BatteryEstimator
+from bridge import Bridge
 from buds_protocol import ANCMode
 from ui.eq_backend import EqualizerBackend
-from ui.layout import DEFAULT_WIDTH, DEFAULT_HEIGHT, MIN_WIDTH, MIN_HEIGHT
-from ui.theme import get_windows_theme
+from version import VERSION
 
+WEB_DIR = os.path.join(windows.APP_DIR, "ui", "web")
+TITLE = "Earshot"
+SIZE, MIN_SIZE = (1120, 660), (520, 480)
+TRAY_SIZE = (320, 332)
+LOCK_SIZE = (380, 300)
+CARD_SIZE = (connect_card.WIDTH, connect_card.HEIGHT)
 
-def _resource_web_dir() -> str:
-    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base, "ui", "web")
-
-
-def _hex_to_rgb_str(hex_color: str) -> str:
-    h = hex_color.lstrip("#")
-    if len(h) != 6:
-        return "140, 196, 164"
-    return f"{int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)}"
-
-
-def _get_startup_enabled() -> bool:
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-        ) as k:
-            val, _ = winreg.QueryValueEx(k, "RealmeBudsControl")
-            if isinstance(val, str) and "--minimized" not in val:
-                _set_startup_enabled(True)
-            return True
-    except Exception:
-        return False
-
-
-def _set_startup_enabled(enabled: bool):
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            0,
-            winreg.KEY_SET_VALUE,
-        ) as k:
-            if enabled:
-                if getattr(sys, "frozen", False):
-                    cmd = f'"{sys.executable}" --minimized'
-                else:
-                    app_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
-                    cmd = f'"{sys.executable}" "{app_py}" --minimized'
-                winreg.SetValueEx(k, "RealmeBudsControl", 0, winreg.REG_SZ, cmd)
-            else:
-                try:
-                    winreg.DeleteValue(k, "RealmeBudsControl")
-                except FileNotFoundError:
-                    pass
-    except Exception as e:
-        print(f"[Settings] Failed to update startup key: {e}")
-
-
-def _apply_dwm_to_hwnd(hwnd: int, is_dark: bool) -> bool:
-    """Applies Windows 11 solid dark/light titlebar matching --bg (#0B0C10 / #ECECEC)."""
-    if not hwnd:
-        return False
-    try:
-        dwmapi = ctypes.windll.dwmapi
-        dark_val = ctypes.c_int(1 if is_dark else 0)
-        dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
-        # Caption color matching --bg (#0B0C10 dark / #ECECEC light in 0x00BBGGRR)
-        cap_color = ctypes.c_int(0x00100C0B if is_dark else 0x00ECECEC)
-        dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(cap_color), ctypes.sizeof(cap_color))
-        # Ensure solid backdrop (1 = DWMSBT_NONE)
-        bd = ctypes.c_int(1)
-        dwmapi.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(bd), ctypes.sizeof(bd))
-    except Exception:
-        pass
-    return False
-
-
-class _JsApi:
-    """Thread-safe bridge exposed to window.pywebview.api."""
-
-    def __init__(self, owner: "BudsControlGUI"):
-        self._owner = owner
-
-    def get_initial_state(self) -> dict:
-        return {
-            "theme": self._owner._build_js_theme(),
-            "state": self._owner._snapshot_state(),
-        }
-
-    def set_anc_mode(self, mode_name: str):
-        def _work():
-            try:
-                mode = ANCMode[mode_name]
-                self._owner.on_mode_select(mode)
-            except Exception as e:
-                print(f"[Bridge] set_anc_mode error: {e}")
-
-        threading.Thread(target=_work, daemon=True).start()
-
-    def set_gesture(self, side: str, key: str, code: int) -> bool:
-        try:
-            ok = bool(self._owner.on_set_gesture(side, key, int(code)))
-            if ok:
-                self._owner._gestures[f"{side}:{key}"] = int(code)
-            return ok
-        except Exception as e:
-            print(f"[Bridge] set_gesture error: {e}")
-            return False
-
-    def set_anc_cycle(self, mask: int):
-        threading.Thread(
-            target=lambda: self._owner.on_set_anc_cycle(int(mask)),
-            daemon=True,
-        ).start()
-
-    def set_in_ear(self, enabled: bool):
-        threading.Thread(
-            target=lambda: self._owner.on_set_in_ear(bool(enabled)),
-            daemon=True,
-        ).start()
-
-    def set_dual_connection(self, enabled: bool):
-        threading.Thread(
-            target=lambda: self._owner.on_set_dual_connection(bool(enabled)),
-            daemon=True,
-        ).start()
-
-    def set_volume_enhancer(self, enabled: bool):
-        threading.Thread(
-            target=lambda: self._owner.on_set_volume_enhancer(bool(enabled)),
-            daemon=True,
-        ).start()
-
-    def set_spatial_audio(self, enabled: bool):
-        threading.Thread(
-            target=lambda: self._owner.on_set_spatial_audio(bool(enabled)),
-            daemon=True,
-        ).start()
-
-    def set_game_mode(self, enabled: bool):
-        threading.Thread(
-            target=lambda: self._owner.on_set_game_mode(bool(enabled)),
-            daemon=True,
-        ).start()
-
-    def set_hi_res(self, enabled: bool):
-        threading.Thread(
-            target=lambda: self._owner.on_set_hi_res(bool(enabled)),
-            daemon=True,
-        ).start()
-
-    def set_theme_override(self, mode: str):
-        self._owner.set_theme_override(mode)
-
-    def refresh_connections(self):
-        threading.Thread(target=self._owner.on_refresh_connections, daemon=True).start()
-
-    def device_action(self, mac_hex: str, action: int):
-        def _work():
-            try:
-                mac_raw = bytes.fromhex(mac_hex)
-                self._owner.on_device_action(mac_raw, int(action))
-            except Exception as e:
-                print(f"[Bridge] device_action error: {e}")
-
-        threading.Thread(target=_work, daemon=True).start()
-
-    def set_eq(self, preset: str, gains: list) -> dict:
-        self._owner._eq_preset = preset
-        self._owner._eq_gains = [float(g) for g in gains]
-        self._owner._eq_backend.save_settings(preset, self._owner._eq_gains)
-        ok, msg = self._owner._eq_backend.apply_gains(self._owner._eq_gains)
-        self._owner._eq_apo_text = msg
-        return {"ok": ok, "status": msg}
-
-    def set_startup(self, enabled: bool):
-        threading.Thread(target=lambda: _set_startup_enabled(bool(enabled)), daemon=True).start()
-
-    def set_device_name(self, name: str):
-        clean = name.strip() or "realme Buds Air 7"
-        self._owner._save_device_name(clean)
-
-    def reconnect(self):
-        threading.Thread(target=self._owner.on_reconnect, daemon=True).start()
-
-    def hide_to_tray(self):
-        self._owner.hide_window()
-
-    def exit_app(self):
-        self._owner._exiting = True
-        threading.Thread(target=self._owner.on_exit_app, daemon=True).start()
-
-    def tray_select_mode(self, mode_name: str):
-        self._owner.hide_tray_menu()
-        self.set_anc_mode(mode_name)
-
-    def tray_hide(self, from_blur: bool = False):
-        self._owner.hide_tray_menu(from_blur=bool(from_blur))
-
-    def open_app(self):
-        self._owner.hide_tray_menu()
-        self._owner.show_window()
+DEFAULT_NAME = "realme Buds Air 7"
+NO_BATTERY = {
+    "left": None,
+    "right": None,
+    "case": None,
+    "charging_left": False,
+    "charging_right": False,
+    "charging_case": False,
+}
+TRAY_KEYS = ("connected", "ancMode", "battery", "deviceName")
+CONTROL_KEYS = {
+    "anc_cycle_mask": "ancCycleMask",
+    "in_ear": "inEar",
+    "volume_enhancer": "volumeEnhancer",
+    "spatial_audio": "spatialAudio",
+    "game_mode": "gameMode",
+    "hi_res": "hiRes",
+}
 
 
 class BudsControlGUI:
     def __init__(
         self,
-        on_mode_select: Callable[[ANCMode], None],
-        on_reconnect: Callable[[], None],
-        on_exit_app: Callable[[], None],
-        on_set_gesture: Optional[Callable[[str, str, int], None]] = None,
-        on_set_anc_cycle: Optional[Callable[[int], None]] = None,
-        on_set_in_ear: Optional[Callable[[bool], None]] = None,
-        on_set_dual_connection: Optional[Callable[[bool], None]] = None,
-        on_refresh_connections: Optional[Callable[[], None]] = None,
-        on_device_action: Optional[Callable[[bytes, int], None]] = None,
-        on_set_volume_enhancer: Optional[Callable[[bool], None]] = None,
-        on_set_spatial_audio: Optional[Callable[[bool], None]] = None,
-        on_set_game_mode: Optional[Callable[[bool], None]] = None,
-        on_set_hi_res: Optional[Callable[[bool], None]] = None,
+        transport,
+        walk_lock,
+        on_mode_select: Callable[[ANCMode], bool],
+        on_restart: Callable[[], None],
+        on_exit: Callable[[], None],
+        start_page: str | None = None,
         start_minimized: bool = False,
     ):
+        self.transport = transport
         self.on_mode_select = on_mode_select
-        self.on_reconnect = on_reconnect
-        self.on_exit_app = on_exit_app
-        self.on_set_gesture = on_set_gesture or (lambda s, g, a: None)
-        self.on_set_anc_cycle = on_set_anc_cycle or (lambda m: None)
-        self.on_set_in_ear = on_set_in_ear or (lambda e: None)
-        self.on_set_dual_connection = on_set_dual_connection or (lambda e: None)
-        self.on_refresh_connections = on_refresh_connections or (lambda: None)
-        self.on_device_action = on_device_action or (lambda m, a: None)
-        self.on_set_volume_enhancer = on_set_volume_enhancer or (lambda e: None)
-        self.on_set_spatial_audio = on_set_spatial_audio or (lambda e: None)
-        self.on_set_game_mode = on_set_game_mode or (lambda e: None)
-        self.on_set_hi_res = on_set_hi_res or (lambda e: None)
+        self.on_restart = on_restart
+        self.on_exit = on_exit
+        self.walk_lock = walk_lock
+        walk_lock.on_show = self.show_lock_countdown
+        walk_lock.on_hide = self.hide_lock_countdown
 
-        self._device_name = self._load_device_name()
-        self._window_title = self._device_name
-        self._hwnd: int = 0
-        self._connected = False
-        self._conn_desc = "Searching..."
-        self._current_mode = ANCMode.OFF
-        self._battery = {
-            "left": None,
-            "right": None,
-            "case": None,
-            "charging_left": False,
-            "charging_right": False,
-            "charging_case": False,
-        }
-        self._gestures: Dict[str, int] = {
-            "left:double": 0x00,
-            "left:triple": 0x00,
-            "left:hold": 0x08,
-            "right:double": 0x00,
-            "right:triple": 0x00,
-            "right:hold": 0x08,
-        }
-        self._anc_cycle_mask = 0x07
-        self._in_ear = True
-        self._volume_enhancer = False
-        self._spatial_audio = False
-        self._game_mode = False
-        self._hi_res = False
-        self._dual_enabled = True
-        self._devices = []
-
-        self._eq_backend = EqualizerBackend()
-        eq_saved = self._eq_backend.load_settings()
-        self._eq_preset = eq_saved["preset"]
-        self._eq_gains = eq_saved["gains"]
-        _, eq_msg = self._eq_backend.apply_gains(self._eq_gains)
-        self._eq_apo_text = eq_msg
-
-        self._theme = get_windows_theme()
-        self._theme_override = self._load_theme_override()
-        self._has_mica = False
-        self._exiting = False
+        self.exiting = False
         self._ready = False
-        self._theme_running = True
+        self._polling_theme = False
+        self._restore_page = start_page
+        self._hwnd = 0
         self._tray_shown_at = 0.0
+        self._card_open = False
+        self._windows_theme = windows.theme()
+        choice = settings.load("theme_pref.json").get("override")
+        self._theme_choice = choice if choice in ("dark", "light") else "auto"
+        self._estimator = BatteryEstimator()
 
-        web_dir = _resource_web_dir()
-        index_url = os.path.join(web_dir, "index.html")
-        tray_url = os.path.join(web_dir, "tray.html")
-        self._api = _JsApi(self)
-
-        self._window = webview.create_window(
-            self._window_title,
-            url=index_url,
-            js_api=self._api,
-            width=DEFAULT_WIDTH,
-            height=DEFAULT_HEIGHT,
-            min_size=(MIN_WIDTH, MIN_HEIGHT),
-            hidden=bool(start_minimized),
-            background_color=self._theme["bg"],
-            text_select=False,
-        )
-        self._window.events.closing += self._on_closing
-        self._window.events.loaded += self._on_loaded
-
-        self._tray_win = webview.create_window(
-            "Noise Control",
-            url=tray_url,
-            js_api=self._api,
-            width=320,
-            height=332,
-            frameless=True,
-            on_top=True,
-            hidden=True,
-            background_color=self._theme["bg"],
-            text_select=False,
-        )
-
-    def _apply_dwm_all(self):
-        eff_mode = (
-            self._theme["mode"]
-            if self._theme_override == "auto"
-            else ("Light" if self._theme_override == "light" else "Dark")
-        )
-        is_dark = eff_mode == "Dark"
-        try:
-            if self._window and self._window.native is not None:
-                self._hwnd = int(self._window.native.Handle.ToInt64())
-            hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
-            self._has_mica = _apply_dwm_to_hwnd(hwnd, is_dark)
-        except Exception:
-            self._has_mica = False
-        try:
-            if self._tray_win and self._tray_win.native is not None:
-                tray_hwnd = int(self._tray_win.native.Handle.ToInt64())
-                _apply_dwm_to_hwnd(tray_hwnd, is_dark)
-        except Exception:
-            pass
-
-    def _on_loaded(self):
-        self._ready = True
-        self._apply_dwm_all()
-        self._push_theme()
-        self._push_update(self._snapshot_state())
-        threading.Thread(target=self._theme_poll_worker, daemon=True).start()
-
-    def _on_closing(self):
-        if self._exiting:
-            return True
-        try:
-            self._window.hide()
-        except Exception:
-            pass
-        return False
-
-    def _load_device_name(self) -> str:
-        try:
-            p = os.path.join(
-                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
-                "Realme Buds Air 7",
-                "device_name.json",
-            )
-            if os.path.exists(p):
-                with open(p, "r", encoding="utf-8") as f:
-                    v = str(json.load(f).get("name", "")).strip()
-                    if v:
-                        return v
-        except Exception:
-            pass
-        return "realme Buds Air 7"
-
-    def _save_device_name(self, name: str):
-        self._device_name = name
-        self._window_title = name
-        try:
-            d = os.path.join(
-                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
-                "Realme Buds Air 7",
-            )
-            os.makedirs(d, exist_ok=True)
-            with open(os.path.join(d, "device_name.json"), "w", encoding="utf-8") as f:
-                json.dump({"name": name}, f)
-        except Exception:
-            pass
-        try:
-            self._window.set_title(name)
-        except Exception:
-            pass
-        self._push_update({"deviceName": name})
-
-    def _load_theme_override(self) -> str:
-        try:
-            p = os.path.join(
-                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
-                "Realme Buds Air 7",
-                "theme_pref.json",
-            )
-            if os.path.exists(p):
-                with open(p, "r", encoding="utf-8") as f:
-                    v = json.load(f).get("override", "auto")
-                    if v in ("auto", "dark", "light"):
-                        return v
-        except Exception:
-            pass
-        return "auto"
-
-    def set_theme_override(self, mode: str):
-        if mode not in ("auto", "dark", "light"):
-            return
-        self._theme_override = mode
-        try:
-            d = os.path.join(
-                os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local")),
-                "Realme Buds Air 7",
-            )
-            os.makedirs(d, exist_ok=True)
-            with open(os.path.join(d, "theme_pref.json"), "w", encoding="utf-8") as f:
-                json.dump({"override": mode}, f)
-        except Exception:
-            pass
-        self._apply_dwm_all()
-        self._push_theme()
-
-    def _build_js_theme(self) -> dict:
-        t = self._theme
-        eff_mode = (
-            t["mode"]
-            if self._theme_override == "auto"
-            else ("Light" if self._theme_override == "light" else "Dark")
-        )
-        return {
-            "mode": eff_mode,
-            "override": self._theme_override,
-            "accentHex": t["accent"],
-            "accentRgb": _hex_to_rgb_str(t["accent"]),
-            "hasMica": False,
+        self._equalizer = EqualizerBackend()
+        eq = self._equalizer.load_settings()
+        # What the pages show. The names match `state` in state.js.
+        self.state = {
+            "connected": False,
+            "deviceName": settings.load("device_name.json").get("name") or DEFAULT_NAME,
+            "ancMode": ANCMode.OFF.name,
+            "battery": dict(NO_BATTERY),
+            "gestures": {},  # empty until the buds have reported them
+            "ancCycleMask": 0x0B,
+            "inEar": True,
+            "volumeEnhancer": False,
+            "spatialAudio": False,
+            "gameMode": False,
+            "hiRes": False,
+            "dualEnabled": True,
+            "devices": [],
+            "eqPreset": eq["preset"],
+            "eqGains": eq["gains"],
+            "eqCustomGains": eq["custom_gains"],
+            "eqApoText": self._equalizer.apply_gains(eq["gains"]),
         }
 
-    def _snapshot_state(self) -> dict:
-        return {
-            "connected": self._connected,
-            "connDesc": self._conn_desc,
-            "deviceName": self._device_name,
-            "ancMode": self._current_mode.name,
-            "battery": dict(self._battery),
-            "gestures": dict(self._gestures),
-            "ancCycleMask": self._anc_cycle_mask,
-            "inEar": self._in_ear,
-            "volumeEnhancer": self._volume_enhancer,
-            "spatialAudio": self._spatial_audio,
-            "gameMode": self._game_mode,
-            "hiRes": self._hi_res,
-            "dualEnabled": self._dual_enabled,
-            "devices": list(self._devices),
-            "eqPreset": self._eq_preset,
-            "eqGains": list(self._eq_gains),
-            "eqApoText": self._eq_apo_text,
-            "startup": _get_startup_enabled(),
-        }
+        bridge = Bridge(self)
+        self.window = self._create_window(
+            bridge, TITLE, "index.html", SIZE, min_size=MIN_SIZE, hidden=start_minimized
+        )
+        self.window.events.loaded += self._on_loaded
+        self.window.events.closing += self._on_closing
 
-    def _eval_js(self, win, script: str):
-        if not self._ready or win is None:
+        popup = {"frameless": True, "on_top": True, "hidden": True}
+        fixed = {**popup, "resizable": False, "easy_drag": False}
+        self._tray_win = self._create_window(
+            bridge, "Noise Control", "tray.html", TRAY_SIZE, **popup
+        )
+        self._lock_win = self._create_window(
+            bridge, "Walk-away lock", "lock.html", LOCK_SIZE, **fixed
+        )
+        self._lock_win.events.closing += self._on_lock_closing
+        self._card_win = self._create_window(
+            bridge,
+            "Buds connected",
+            "card.html",
+            CARD_SIZE,
+            min_size=CARD_SIZE,
+            focus=False,
+            **fixed,
+        )
+        self._card_win.events.closing += self._on_card_closing
+
+        self._card = connect_card.CardWindow()
+        self.connect_card = connect_card.ConnectCard(
+            show=self.show_connect_card,
+            hide=self.hide_connect_card,
+            allowed=lambda: (
+                self._ready
+                and connect_card.screen_is_free()
+                and not connect_card.is_in_front(self._hwnd)  # the app already shows it
+            ),
+            just_restarted="--restarted" in sys.argv,
+        )
+
+    def _create_window(self, bridge: Bridge, title: str, page: str, size: tuple, **options):
+        return webview.create_window(
+            title,
+            url=os.path.join(WEB_DIR, page),
+            js_api=bridge,
+            width=size[0],
+            height=size[1],
+            background_color=windows.BACKGROUND[self._mode()],
+            **options,
+        )
+
+    def mainloop(self):
+        webview.start(gui="edgechromium")
+
+    def quit(self):
+        self.exiting = True
+        for win in (self._card_win, self._lock_win, self._tray_win, self.window):
+            try:
+                win.destroy()
+            except Exception as exc:
+                print(f"[GUI] Couldn't close a window: {exc}")
+
+    # Pages
+
+    def _run_js(self, win, script: str):
+        if not self._ready:
             return
         try:
             win.evaluate_js(script)
+        except Exception as exc:
+            print(f"[GUI] A page didn't respond: {exc}")
+
+    def _call_js(self, win, function: str, data: dict):
+        self._run_js(win, f"window.{function}?.({json.dumps(data)});")
+
+    def _update(self, **patch):
+        """Changes the state and passes the changes on to the pages that show them."""
+        self.state.update(patch)
+        if patch.keys() & {"connected", "battery", "ancMode"}:
+            patch["batteryEstimate"] = self._estimate()
+        self._call_js(self.window, "__budsUpdate", patch)
+
+        small = {key: patch[key] for key in TRAY_KEYS if key in patch}
+        if small:
+            self._call_js(self._tray_win, "__trayUpdate", small)
+            if self._card_open and self.state["connected"]:
+                self._call_js(self._card_win, "__cardUpdate", small)
+
+    def _estimate(self) -> dict:
+        state = self.state
+        return self._estimator.update(
+            state["connected"], state["battery"], ANCMode[state["ancMode"]]
+        )
+
+    def snapshot(self) -> dict:
+        return {
+            **self.state,
+            "batteryEstimate": self._estimate(),
+            "startup": windows.starts_with_windows(),
+            "connectCard": self.connect_card.enabled,
+            "walkLock": self.walk_lock.enabled,
+            "walkLockDelay": self.walk_lock.delay,
+            "liveAvailable": bool(getattr(sys, "frozen", False)),
+            "liveFolder": live_code.saved_folder(),
+            "liveFailed": live_code.fell_back,
+            "version": VERSION,
+        }
+
+    def _on_loaded(self):
+        self._ready = True
+        self._hwnd = windows.handle(self.window)
+        windows.set_icon(self._hwnd)
+        self._apply_theme()
+        self._call_js(self.window, "__budsUpdate", self.snapshot())
+        if self._restore_page:
+            self._run_js(self.window, f"BudsApp.navigateTo({json.dumps(self._restore_page)});")
+            self._restore_page = None
+        if not self._polling_theme:  # pages can load again after a live edit
+            self._polling_theme = True
+            threading.Thread(target=self._follow_windows_theme, daemon=True).start()
+
+    def current_page(self) -> str:
+        try:
+            return self.window.evaluate_js("BudsApp.state.page") or "home"
         except Exception:
-            pass
+            return "home"
 
-    def _push_update(self, patch: dict):
-        payload = json.dumps(patch)
-        self._eval_js(self._window, f"window.__budsUpdate && window.__budsUpdate({payload});")
-        if "connected" in patch or "ancMode" in patch or "battery" in patch or "deviceName" in patch:
-            tray_patch = {}
-            if "connected" in patch:
-                tray_patch["connected"] = patch["connected"]
-            if "ancMode" in patch:
-                tray_patch["ancMode"] = patch["ancMode"]
-            if "battery" in patch:
-                tray_patch["battery"] = patch["battery"]
-            if "deviceName" in patch:
-                tray_patch["deviceName"] = patch["deviceName"]
-            self._eval_js(self._tray_win, f"window.__trayUpdate && window.__trayUpdate({json.dumps(tray_patch)});")
+    def reload_pages(self):
+        """Loads edited HTML, CSS and JS without restarting the app."""
+        self._restore_page = self.current_page()
+        for win in (self.window, self._tray_win, self._lock_win, self._card_win):
+            self._run_js(win, "location.reload();")
 
-    def _push_theme(self):
-        theme_js = self._build_js_theme()
-        self._eval_js(self._window, f"window.__applyTheme && window.__applyTheme({json.dumps(theme_js)});")
-        self._eval_js(self._tray_win, f"window.__trayUpdate && window.__trayUpdate({json.dumps({'theme': theme_js})});")
+    # Theme
 
-    def _theme_poll_worker(self):
-        while self._theme_running and not self._exiting:
-            time.sleep(2.0)
-            try:
-                new_theme = get_windows_theme()
-                if (
-                    new_theme["mode"] != self._theme["mode"]
-                    or new_theme["accent"] != self._theme["accent"]
-                ):
-                    self._theme = new_theme
-                    self._apply_dwm_all()
-                    self._push_theme()
-            except Exception:
-                pass
+    def _mode(self) -> str:
+        if self._theme_choice == "auto":
+            return self._windows_theme
+        return self._theme_choice.capitalize()
 
-    # ── Public API expected by app.py ────────────────────────────────────────
-    def after(self, ms: int, func: Callable):
-        if ms <= 0:
-            threading.Thread(target=func, daemon=True).start()
-        else:
-            threading.Timer(ms / 1000.0, func).start()
+    def theme_for_pages(self) -> dict:
+        return {"mode": self._mode(), "override": self._theme_choice}
 
-    def update_connection_state(self, connected: bool, desc: str):
-        self._connected = connected
-        self._conn_desc = desc
+    def set_theme_choice(self, choice: str):
+        if choice not in ("auto", "dark", "light"):
+            return
+        self._theme_choice = choice
+        settings.save("theme_pref.json", {"override": choice})
+        self._apply_theme()
+
+    def _style_windows(self):
+        windows.style_window(self._hwnd, self._mode())
+        windows.style_window(windows.handle(self._tray_win), self._mode())
+        for win in (self._lock_win, self._card_win):
+            windows.style_window(windows.handle(win), self._mode(), rounded=True)
+
+    def _apply_theme(self):
+        self._style_windows()
+        self._call_js(self.window, "__applyTheme", self.theme_for_pages())
+        self._call_js(self._tray_win, "__trayUpdate", {"theme": self.theme_for_pages()})
+
+    def _follow_windows_theme(self):
+        while not self.exiting:
+            time.sleep(2)
+            theme = windows.theme()
+            if theme != self._windows_theme:
+                self._windows_theme = theme
+                self._apply_theme()
+
+    # Settings kept on this PC
+
+    def set_device_name(self, name: str):
+        name = name.strip() or DEFAULT_NAME
+        settings.save("device_name.json", {"name": name})
+        self._update(deviceName=name)
+
+    def set_equalizer(self, preset: str, gains: list[float]) -> str:
+        custom = gains if preset == "Custom" else self.state["eqCustomGains"]
+        self._equalizer.save_settings(preset, gains, custom)
+        status = self._equalizer.apply_gains(gains)
+        self.state.update(eqPreset=preset, eqGains=gains, eqCustomGains=custom, eqApoText=status)
+        return status
+
+    # News from the earbuds
+
+    def update_connection_state(self, connected: bool):
+        was_connected = self.state["connected"]
+        patch = {"connected": connected}
         if not connected:
-            self._battery = {
-                "left": None,
-                "right": None,
-                "case": None,
-                "charging_left": False,
-                "charging_right": False,
-                "charging_case": False,
-            }
-            self._devices = []
-        self._push_update({
-            "connected": self._connected,
-            "connDesc": self._conn_desc,
-            "battery": dict(self._battery),
-            "devices": list(self._devices),
-        })
+            patch.update(battery=dict(NO_BATTERY), devices=[], gestures={})
+        self._update(**patch)
+        if connected and not was_connected:
+            self.connect_card.on_connected()
+        elif was_connected and not connected:
+            self.connect_card.on_disconnected()
 
     def update_anc_mode(self, mode: ANCMode):
-        self._current_mode = mode
-        self._push_update({"ancMode": mode.name})
+        self._update(ancMode=mode.name)
 
-    def update_battery(self, batt: dict):
-        self._battery = dict(batt)
-        self._push_update({"battery": dict(self._battery)})
+    def update_battery(self, battery: dict):
+        self._update(battery=dict(battery))
+        self.connect_card.on_battery(battery)
 
-    def update_controls(self, state: dict):
-        patch = {}
-        if "gestures" in state:
-            for (side, g_key), code in state["gestures"].items():
-                self._gestures[f"{side}:{g_key}"] = code
-            patch["gestures"] = dict(self._gestures)
-        if "anc_cycle_mask" in state:
-            self._anc_cycle_mask = state["anc_cycle_mask"]
-            patch["ancCycleMask"] = self._anc_cycle_mask
-        if "in_ear" in state:
-            self._in_ear = bool(state["in_ear"])
-            patch["inEar"] = self._in_ear
-        if "volume_enhancer" in state:
-            self._volume_enhancer = bool(state["volume_enhancer"])
-            patch["volumeEnhancer"] = self._volume_enhancer
-        if "spatial_audio" in state:
-            self._spatial_audio = bool(state["spatial_audio"])
-            patch["spatialAudio"] = self._spatial_audio
-        if "game_mode" in state:
-            self._game_mode = bool(state["game_mode"])
-            patch["gameMode"] = self._game_mode
-        if "hi_res" in state:
-            self._hi_res = bool(state["hi_res"])
-            patch["hiRes"] = self._hi_res
-        if patch:
-            self._push_update(patch)
+    def update_controls(self, controls: dict):
+        patch = {CONTROL_KEYS[key]: controls[key] for key in CONTROL_KEYS if key in controls}
+        if "gestures" in controls:
+            patch["gestures"] = {
+                f"{side}:{gesture}": action
+                for (side, gesture), action in controls["gestures"].items()
+            }
+        self._update(**patch)
 
-    def update_connections(self, state: dict):
-        patch = {}
-        if "dual_enabled" in state:
-            self._dual_enabled = bool(state["dual_enabled"])
-            patch["dualEnabled"] = self._dual_enabled
-        if "devices" in state:
-            self._devices = [
-                {
-                    "name": d.get("name", "Unknown Device"),
-                    "mac": d.get("mac", ""),
-                    "mac_hex": d.get("mac_raw", b"").hex(),
-                    "connected": bool(d.get("connected", False)),
-                    "is_this_device": bool(d.get("is_this_device", False)),
-                    "is_playing": bool(d.get("is_playing", False)),
-                }
-                for d in state["devices"]
-            ]
-            patch["devices"] = list(self._devices)
-        if patch:
-            self._push_update(patch)
+    def update_connections(self, dual_enabled: bool, devices: list[dict]):
+        self._update(dualEnabled=dual_enabled, devices=devices)
+
+    # Main window
+
+    def is_visible(self) -> bool:
+        return bool(self._hwnd and ctypes.windll.user32.IsWindowVisible(self._hwnd))
 
     def show_window(self):
-        try:
-            self._window.show()
-            hwnd = self._hwnd or ctypes.windll.user32.FindWindowW(None, self._window_title)
-            if hwnd:
-                ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                ctypes.windll.user32.SetForegroundWindow(hwnd)
-        except Exception:
-            pass
+        self.window.show()
+        if self._hwnd:
+            ctypes.windll.user32.ShowWindow(self._hwnd, 9)  # SW_RESTORE
+            ctypes.windll.user32.SetForegroundWindow(self._hwnd)
 
-    def hide_window(self):
-        try:
-            self._window.hide()
-        except Exception:
-            pass
+    def _on_closing(self) -> bool:
+        """Closing the window only hides it; the app stays in the tray."""
+        if not self.exiting:
+            self.window.hide()
+        return self.exiting
+
+    # Tray flyout
 
     def show_tray_menu(self, x: int, y: int):
-        try:
-            self._tray_shown_at = time.monotonic()
-            sw = ctypes.windll.user32.GetSystemMetrics(0)
-            sh = ctypes.windll.user32.GetSystemMetrics(1)
-            pw, ph = 320, 332
-            px = max(8, min(x - pw // 2, sw - pw - 12))
-            py = max(8, min(y - ph - 12, sh - ph - 48))
-            self._eval_js(
-                self._tray_win,
-                f"window.__trayUpdate && window.__trayUpdate({json.dumps({'theme': self._build_js_theme(), 'deviceName': self._device_name, 'connected': self._connected, 'ancMode': self._current_mode.name, 'battery': dict(self._battery)})});",
-            )
-            self._tray_win.move(px, py)
-            self._tray_win.show()
-            try:
-                if self._tray_win.native is not None:
-                    tray_hwnd = int(self._tray_win.native.Handle.ToInt64())
-                    ctypes.windll.user32.SetForegroundWindow(tray_hwnd)
-            except Exception:
-                pass
-            self._eval_js(self._tray_win, "window.focus();")
-        except Exception:
-            pass
+        self._tray_shown_at = time.monotonic()
+        screen_w, screen_h = (ctypes.windll.user32.GetSystemMetrics(i) for i in (0, 1))
+        width, height = TRAY_SIZE
+        now = {key: self.state[key] for key in TRAY_KEYS}
+        self._call_js(self._tray_win, "__trayUpdate", {**now, "theme": self.theme_for_pages()})
+        self._tray_win.move(
+            max(8, min(x - width // 2, screen_w - width - 12)),
+            max(8, min(y - height - 12, screen_h - height - 48)),
+        )
+        self._tray_win.show()
+        ctypes.windll.user32.SetForegroundWindow(windows.handle(self._tray_win))
+        self._run_js(self._tray_win, "window.focus();")
 
     def hide_tray_menu(self, from_blur: bool = False):
-        if from_blur and (time.monotonic() - getattr(self, "_tray_shown_at", 0.0)) < 0.3:
+        # Windows can take the focus away for a moment while the flyout opens.
+        if from_blur and time.monotonic() - self._tray_shown_at < 0.3:
             return
-        try:
-            self._tray_win.hide()
-        except Exception:
-            pass
+        self._tray_win.hide()
 
-    def quit(self):
-        self._exiting = True
-        self._theme_running = False
-        try:
-            self._tray_win.destroy()
-        except Exception:
-            pass
-        try:
-            self._window.destroy()
-        except Exception:
-            pass
+    # Connection card
 
-    def mainloop(self):
-        try:
-            webview.start(gui="edgechromium", debug=False)
-        except Exception as e:
-            print(f"[GUI] WebView2 error: {e}")
-            ctypes.windll.user32.MessageBoxW(
-                0,
-                "Microsoft Edge WebView2 Runtime is required to run realme Buds Air 7.\n\n"
-                "Please install the Evergreen WebView2 Runtime from Microsoft and relaunch the app.\n\n"
-                f"Details: {e}",
-                "realme Buds Air 7 — WebView2 Required",
-                0x10,
+    def show_connect_card(self, preview: bool = False):
+        """Slides the card in. Returns at once; the movement runs on its own thread."""
+        hwnd = windows.handle(self._card_win)
+        if not hwnd:
+            return
+        example = preview and not self.state["connected"]
+        content = {
+            "theme": self.theme_for_pages(),
+            "deviceName": self.state["deviceName"],
+            "preview": preview,
+            "battery": {"left": 82, "right": 78, "case": 64} if example else self.state["battery"],
+        }
+        self._card_open = True
+
+        def fill():
+            self._call_js(self._card_win, "__cardShow", content)
+
+        def slide_in():
+            self._style_windows()
+            self._card.appear(
+                hwnd, ready=lambda: threading.Thread(target=fill, daemon=True).start()
             )
+
+        threading.Thread(target=slide_in, daemon=True).start()
+
+    def hide_connect_card(self):
+        if not self._card_open:
+            return
+        self._card_open = False
+
+        def slide_out():
+            if self._card.leave(windows.handle(self._card_win)):
+                self._run_js(self._card_win, "window.__cardHide?.();")
+
+        threading.Thread(target=slide_out, daemon=True).start()
+
+    def _on_card_closing(self) -> bool:
+        if not self.exiting:
+            self.hide_connect_card()
+        return self.exiting
+
+    # Walk-away countdown
+
+    def show_lock_countdown(self, seconds: int):
+        start = {"seconds": seconds, "theme": self.theme_for_pages()}
+        self._call_js(self._lock_win, "__lockStart", start)
+        self._lock_win.show()
+        self._style_windows()
+
+    def hide_lock_countdown(self):
+        self._lock_win.hide()
+        self._run_js(self._lock_win, "window.__lockStop?.();")
+
+    def _on_lock_closing(self) -> bool:
+        if not self.exiting:
+            self.walk_lock.cancel()
+        return self.exiting

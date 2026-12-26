@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Buds connected</title>
+    <script src="js/load.js" data-styles="tokens base card" data-scripts="state motion buds3d card"></script>
+  </head>
+  <body>
+    <div class="card" id="card">
+      <div class="glow" id="glow" aria-hidden="true"></div>
+      <div class="scene" aria-hidden="true">
+        <canvas id="scene"></canvas>
+        <img src="bud_left.png" loading="lazy" alt="" /><img src="bud_right.png" loading="lazy" alt="" />
+      </div>
+      <button id="open" type="button" tabindex="-1" aria-label="Open the app"></button>
+      <div class="head">
+        <div id="name">realme Buds Air 7</div>
+        <div class="status"><i></i><span id="status">Connected</span></div>
+      </div>
+      <button id="close" type="button" title="Close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+      </button>
+      <div class="levels" id="levels"></div>
+      <div class="edge" aria-hidden="true"></div>
+    </div>
+  </body>
+</html>
