@@ -152,8 +152,14 @@
     pop.style.top = `${Math.round(top)}px`;
   }
 
+  // The buds only know whole decibels. The same rounding as whole() in buds_equalizer.py.
+  const wholeGain = (g) => Math.sign(g) * Math.round(Math.abs(g)) || 0;
+  const heard = () => (state.eqOnBuds ? state.eqGains.map(wholeGain) : state.eqGains);
+  const stepSize = () => (state.eqOnBuds ? 1 : 0.5);
+  const snap = (g) => Math.max(-6, Math.min(6, Math.round(g / stepSize()) * stepSize()));
+
   function updateEqLiveSummary() {
-    const g = state.eqGains;
+    const g = heard();
     const groups = [
       { label: "bass", val: (g[0] + g[1]) / 2 },
       { label: "mids", val: (g[2] + g[3]) / 2 },
@@ -181,10 +187,23 @@
 
   function renderApoStatus() {
     const missing = /not detected/i.test(state.eqApoText);
-    $("eq-apo-status").textContent = missing
-      ? "Equalizer APO isn't installed, so changes here won't be heard yet."
-      : state.eqApoText;
+    $("eq-apo-status").textContent = state.eqOnBuds
+      ? state.eqWaiting
+        ? "Your buds get this curve the next time they connect."
+        : "On your buds. This PC leaves the sound alone."
+      : missing
+        ? "Equalizer APO isn't installed, so changes here won't be heard yet."
+        : state.eqApoText;
   }
+
+  function renderPlace() {
+    $("row-eq-buds").hidden = !state.abilities.eq && !state.eqOnBuds;
+    app.setSwitch("sw-eq-buds", state.eqOnBuds);
+  }
+  $("sw-eq-buds").addEventListener("click", () => {
+    const next = !state.eqOnBuds;
+    app.sendSetting("eqOnBuds", next, renderEqualizer, () => api()?.set_eq_on_buds(next));
+  });
 
   // The curve that joins the six playheads
   const curve = $("eq-curve");
@@ -237,6 +256,7 @@
 
   function renderEqualizer() {
     renderApoStatus();
+    renderPlace();
     swapWords($("eq-name"), state.eqPreset);
     $("home-eq-val").textContent = state.eqPreset;
     document.querySelectorAll("#eq-presets button").forEach((b) => {
@@ -244,7 +264,7 @@
       b.classList.toggle("active", sel);
       b.setAttribute("aria-pressed", String(sel));
     });
-    state.eqGains.forEach((g, idx) => {
+    heard().forEach((g, idx) => {
       const text = `${g > 0 ? "+" : g < 0 ? "\u2212" : ""}${Math.abs(g).toFixed(1)}`;
       $(`eq-chip-${idx}`).textContent = text;
       const meter = $(`eq-meter-${idx}`);
@@ -332,7 +352,7 @@
 
       const drag = (e) => {
         const p = rulers[idx].at(e);
-        state.eqGains[idx] = Math.round((-6 + p * 12) * 2) / 2;
+        state.eqGains[idx] = snap(-6 + p * 12);
         state.eqPreset = "Custom";
         state.eqCustomGains = [...state.eqGains];
         jumpTo(`eq${idx}`, p, (v) => setHeight(idx, v));
@@ -360,10 +380,10 @@
       meter.addEventListener("keydown", (e) => {
         if (e.key === "ArrowRight" || e.key === "ArrowUp") {
           e.preventDefault();
-          state.eqGains[idx] = Math.min(6, Math.round((state.eqGains[idx] + 0.5) * 2) / 2);
+          state.eqGains[idx] = snap(heard()[idx] + stepSize());
         } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
           e.preventDefault();
-          state.eqGains[idx] = Math.max(-6, Math.round((state.eqGains[idx] - 0.5) * 2) / 2);
+          state.eqGains[idx] = snap(heard()[idx] - stepSize());
         } else {
           return;
         }

@@ -1,4 +1,4 @@
-// Loads a page's files past the browser cache, so live edits always show up.
+// Loads a page's files past the browser cache, so a new version always shows up.
 const fresh = `?v=${Date.now()}`;
 {
   const { styles, scripts } = document.currentScript.dataset;

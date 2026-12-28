@@ -30,7 +30,6 @@ class ConnectCard:
         hide: Callable[[], None],
         allowed: Callable[[], bool],
         settings_dir: str = settings.FOLDER,
-        just_restarted: bool = False,
         clock: Callable[[], float] = time.monotonic,
         timer: Callable[[float, Callable], threading.Timer] = threading.Timer,
     ):
@@ -40,7 +39,7 @@ class ConnectCard:
         self._allowed = allowed
         self._clock = clock
         self._timer = timer
-        self._lost_at: float | None = clock() if just_restarted else None
+        self._lost_at: float | None = None
         self._waiting = 0  # bumping this cancels a card that is about to show
         self._pending = False
         self._guard = threading.Lock()

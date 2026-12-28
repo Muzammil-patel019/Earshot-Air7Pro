@@ -10,6 +10,15 @@
     GESTURE_LABELS,
     GESTURE_OPTIONS,
     ANC_CYCLE_BITS,
+    renderColor,
+    renderListening,
+    renderShare,
+    renderUpdate,
+    renderHearing,
+    renderSync,
+    renderWelcome,
+    renderShortcuts,
+    renderAutoModes,
     createSelect,
     buildEqualizerUI,
     renderEqualizer,
@@ -46,6 +55,8 @@
 
   // Shows a change at once, then puts back the last accepted value if the earbuds didn't get it.
   const pendingSettings = {};
+  Object.assign(app, { setSwitch, setSegment, sendSetting, renderDetails, renderConnectionHeader });
+
   function sendSetting(key, next, render, call) {
     if (!state.connected) {
       render();
@@ -343,12 +354,18 @@
   });
 
   const EFFECTS = [
+    ["sw-wind", "windNoise", "set_wind_noise"],
+    ["sw-voice", "voiceEnhancement", "set_voice_enhancement"],
     ["sw-vol-enhancer", "volumeEnhancer", "set_volume_enhancer"],
     ["sw-spatial", "spatialAudio", "set_spatial_audio"],
     ["sw-game-mode", "gameMode", "set_game_mode"],
     ["sw-hi-res", "hiRes", "set_hi_res"],
   ];
-  const renderSoundEffects = () => EFFECTS.forEach(([id, key]) => setSwitch(id, state[key]));
+  function renderSoundEffects() {
+    $("row-wind").hidden = state.windNoise == null;
+    $("row-voice").hidden = state.voiceEnhancement == null;
+    EFFECTS.forEach(([id, key]) => setSwitch(id, state[key]));
+  }
   EFFECTS.forEach(([id, key, method]) => {
     $(id).addEventListener("click", () => {
       const next = !state[key];
@@ -449,8 +466,17 @@
   });
 
   function renderDeviceControls() {
-    Object.entries(gestureSelects).forEach(([key, select]) => select.setValue(state.gestures[key]));
+    const { touchLock, gestures } = state;
+    Object.entries(gestureSelects).forEach(([key, select]) =>
+      select.setValue(touchLock?.[key] ?? gestures[key]),
+    );
+    setSwitch("sw-touch-lock", !!touchLock);
+    document.querySelectorAll(".bud-col").forEach((col) => {
+      col.inert = !!touchLock;
+    });
     setSwitch("sw-in-ear", state.inEar);
+    $("row-auto-answer").hidden = state.autoAnswer == null;
+    setSwitch("sw-auto-answer", state.autoAnswer);
   }
 
   const TAPS = { double: 2, triple: 3, hold: 0 };
@@ -508,11 +534,23 @@
     sendSetting("inEar", next, renderDeviceControls, () => api()?.set_in_ear(next));
   });
 
+  $("sw-auto-answer").addEventListener("click", () => {
+    const next = !state.autoAnswer;
+    sendSetting("autoAnswer", next, renderDeviceControls, () => api()?.set_auto_answer(next));
+  });
+
   // Connections
 
   const map = $("conn-map");
   const MAP_LIMIT = 8;
+  const LOOK_EVERY = 1500; // while the page is on screen
+  const PATIENCE = 12000; // for a device to come or go
+  const DISCONNECT = 0;
+  const CONNECT = 1;
+  const FORGET = 2;
+  const asked = new Map(); // the address of a device, and what was asked of it
   let shownDevices = "";
+  let knownOpen = false;
 
   function make(tag, className, text = "") {
     const el = document.createElement(tag);
@@ -521,20 +559,19 @@
     return el;
   }
 
-  const sortedDevices = () =>
-    [...state.devices].sort(
-      (a, b) =>
-        Number(b.connected) - Number(a.connected) ||
-        Number(b.is_this_device) - Number(a.is_this_device),
-    );
+  const isHere = (d) => d.connected || (d.is_this_device && state.connected);
+  const connectedDevices = () =>
+    state.devices
+      .filter(isHere)
+      .sort((a, b) => Number(b.is_this_device) - Number(a.is_this_device));
 
-  // The buds sit in the middle with one line out to each device.
+  // The buds sit in the middle with one line out to each device they are connected to.
   function drawMap() {
     const w = map.clientWidth;
     const h = map.clientHeight;
     if (!w) return;
     map.replaceChildren();
-    const devices = sortedDevices().slice(0, MAP_LIMIT);
+    const devices = connectedDevices().slice(0, MAP_LIMIT);
     const rx = Math.min(w / 2 - 70, 300);
     const ry = h / 2 - 46;
     devices.forEach((d, i) => {
@@ -542,20 +579,15 @@
         ((devices.length === 1 ? 0 : 180) + (i * 360) / devices.length) * (Math.PI / 180);
       const x = Math.cos(angle) * rx;
       const y = Math.sin(angle) * ry;
-      const line = make("div", `map-line${d.connected ? " is-on" : ""}`);
+      const line = make("div", "map-line is-on");
       line.style.width = `${Math.hypot(x, y) - 17}px`;
       line.style.setProperty("--a", `${Math.atan2(y, x)}rad`);
       line.style.setProperty("--i", i);
-      const node = make(
-        "div",
-        `map-node${d.connected ? " is-on" : ""}${y < -ry * 0.3 ? " is-up" : ""}`,
-      );
+      const node = make("div", `map-node is-on${y < -ry * 0.3 ? " is-up" : ""}`);
       node.style.translate = `${x}px ${y}px`;
       node.style.setProperty("--i", i);
       const ring = make("span", "map-ring");
-      ring.innerHTML = d.connected
-        ? '<svg viewBox="0 0 24 24"><path d="m7 12.5 3.5 3.5 7-8"/></svg>'
-        : '<svg viewBox="0 0 24 24"><path d="m8 8 8 8M16 8l-8 8"/></svg>';
+      ring.innerHTML = '<svg viewBox="0 0 24 24"><path d="m7 12.5 3.5 3.5 7-8"/></svg>';
       node.append(ring, make("span", "map-name", d.name));
       map.append(line, node);
     });
@@ -568,54 +600,95 @@
     map.classList.add("is-drawn");
   }
 
+  function askDevice(device, action) {
+    asked.set(device.mac_hex, action);
+    setTimeout(() => {
+      if (!asked.delete(device.mac_hex)) return;
+      app.showToast(`${device.name} didn't respond. Is it on and close by?`);
+      renderConnections();
+    }, PATIENCE);
+    renderConnections();
+    api()?.device_action(device.mac_hex, action);
+  }
+
+  function deviceRow(d) {
+    const row = make("div", "row");
+    const text = make("div", "row-text");
+    const doing = asked.get(d.mac_hex);
+    const status = [
+      d.is_this_device && "This PC",
+      d.is_playing && (d.is_this_device ? "playing now" : "Playing now"),
+    ];
+    const hint = ["Disconnecting...", "Connecting...", "Forgetting..."][doing];
+    text.append(
+      make("div", "row-title", d.name),
+      make(
+        "div",
+        "row-hint",
+        hint ?? (status.filter(Boolean).join(", ") || (isHere(d) ? "Connected" : "")),
+      ),
+    );
+    row.append(text);
+    if (d.is_this_device) return row;
+    const actions = make("div", "row-buttons");
+    const button = (name, className, action) => {
+      const el = make("button", className, name);
+      el.disabled = doing != null || !state.connected;
+      el.addEventListener("click", () => askDevice(d, action));
+      actions.append(el);
+    };
+    if (isHere(d)) button("Disconnect", "btn", DISCONNECT);
+    else {
+      button("Forget", "btn btn-danger", FORGET);
+      button("Connect", "btn", CONNECT);
+    }
+    row.append(actions);
+    return row;
+  }
+
+  /** Forgets what was asked once it has happened. */
+  function settleAsked() {
+    asked.forEach((action, code) => {
+      const device = state.devices.find((d) => d.mac_hex === code);
+      const done =
+        action === FORGET ? !device : !!device && device.connected === (action === CONNECT);
+      if (done || !state.connected) asked.delete(code);
+    });
+  }
+
   function renderConnections() {
     setSwitch("sw-dual", state.dualEnabled);
-
-    const signature = JSON.stringify([state.connected, state.devices]);
+    settleAsked();
+    const signature = JSON.stringify([state.connected, state.devices, [...asked], knownOpen]);
     if (signature === shownDevices) return;
     shownDevices = signature;
 
-    const activeCount = state.devices.filter((d) => d.connected).length;
+    const here = connectedDevices();
+    const known = state.devices.filter((d) => !isHere(d));
     const badge = $("nav-conn-badge");
-    badge.hidden = !activeCount;
-    badge.textContent = String(activeCount);
-    $("nav-dot-badge").classList.toggle("visible", activeCount > 0);
+    badge.hidden = !here.length;
+    badge.textContent = String(here.length);
+    $("nav-dot-badge").classList.toggle("visible", here.length > 0);
 
-    const total = state.devices.length;
-    map.parentElement.classList.toggle("is-empty", !total);
-    $("conn-count").textContent = total
-      ? `${activeCount} of ${total} connected${total > MAP_LIMIT ? `, showing ${MAP_LIMIT}` : ""}`
+    map.parentElement.classList.toggle("is-empty", !here.length);
+    $("conn-count").textContent = here.length
+      ? `Connected to ${here.length === 1 ? "one device" : `${here.length} devices`}`
       : state.connected
-        ? "No paired devices reported yet. Try Refresh."
-        : "Connect your earbuds to see their paired devices.";
-    drawMap();
-    if (onScreen("connections")) playMap();
+        ? "Asking your buds..."
+        : "Connect your buds to see which devices they are using.";
+    const drawn = JSON.stringify(here.map((d) => [d.mac_hex, d.name]));
+    if (map.dataset.drawn !== drawn || !here.length) {
+      map.dataset.drawn = drawn;
+      drawMap();
+      if (onScreen("connections")) playMap();
+    }
 
-    const list = $("connections-list");
-    list.replaceChildren();
-    sortedDevices().forEach((d) => {
-      const row = make("div", "row");
-      const text = make("div", "row-text");
-      const status = [
-        d.connected ? "Connected" : "Not connected",
-        d.is_this_device && "this PC",
-        d.is_playing && "playing now",
-      ];
-      const hint = make("div", "row-hint", status.filter(Boolean).join(", "));
-      hint.append(make("span", "mono", d.mac || ""));
-      text.append(make("div", "row-title", d.name), hint);
-      row.append(text);
-      if (!d.is_this_device) {
-        const actions = make("div", "row-buttons");
-        const act = make("button", "btn", d.connected ? "Disconnect" : "Connect");
-        act.addEventListener("click", () => api()?.device_action(d.mac_hex, d.connected ? 0 : 1));
-        const forget = make("button", "btn btn-danger", "Forget");
-        forget.addEventListener("click", () => api()?.device_action(d.mac_hex, 2));
-        actions.append(act, forget);
-        row.append(actions);
-      }
-      list.append(row);
-    });
+    $("connections-list").replaceChildren(...here.map(deviceRow));
+    $("btn-known").hidden = !known.length;
+    $("btn-known").setAttribute("aria-expanded", String(knownOpen));
+    $("known-title").textContent = `Not connected now (${known.length})`;
+    $("known-list").hidden = !knownOpen || !known.length;
+    $("known-list").replaceChildren(...known.map(deviceRow));
   }
   let mapWasHidden = true;
   new ResizeObserver(() => {
@@ -624,11 +697,18 @@
     mapWasHidden = !map.clientWidth;
   }).observe(map);
 
+  $("btn-known").addEventListener("click", () => {
+    knownOpen = !knownOpen;
+    renderConnections();
+  });
   $("sw-dual").addEventListener("click", () => {
     const next = !state.dualEnabled;
     sendSetting("dualEnabled", next, renderConnections, () => api()?.set_dual_connection(next));
   });
-  $("btn-refresh-conns").addEventListener("click", () => api()?.refresh_connections());
+  // The buds only tell about some changes by themselves.
+  setInterval(() => {
+    if (state.connected && onScreen("connections")) api()?.look_at_connections();
+  }, LOOK_EVERY);
 
   // App settings
 
@@ -681,25 +761,6 @@
     });
   });
 
-  function renderLive() {
-    $("live-card").hidden = !state.liveAvailable;
-    $("live-hint").textContent =
-      state.liveFolder || "Your edits show up without reinstalling the app";
-    const badge = $("live-badge");
-    badge.textContent = !state.liveFolder ? "Off" : state.liveFailed ? "Not loading" : "On";
-    badge.classList.toggle("ok", !!state.liveFolder && !state.liveFailed);
-    $("btn-live-choose").textContent = state.liveFolder ? "Change folder" : "Choose folder";
-    $("btn-live-stop").hidden = !state.liveFolder;
-  }
-
-  const switchLive = (call) =>
-    call?.then((res) => {
-      if (res.ok) app.showToast("Restarting the app...");
-      else if (res.error) app.showToast(res.error);
-    });
-  $("btn-live-choose").addEventListener("click", () => switchLive(api()?.choose_live_folder()));
-  $("btn-live-stop").addEventListener("click", () => switchLive(api()?.stop_live_folder()));
-
   $("btn-hide-tray").addEventListener("click", () => api()?.hide_to_tray());
   $("btn-exit-app").addEventListener("click", () => api()?.exit_app());
   $("btn-settings-reconnect").addEventListener("click", () => api()?.reconnect());
@@ -743,6 +804,80 @@
     if (e.target === renameModal) renameModal.classList.remove("open");
   });
 
+  // Find my buds
+
+  function renderRing() {
+    $("row-ring").hidden = !state.abilities.ring;
+    $("btn-ring").textContent = state.ringing ? "Stop" : "Play sound";
+    $("btn-ring").classList.toggle("btn-solid", state.ringing);
+  }
+  $("btn-ring").addEventListener("click", async () => {
+    if (!state.connected) {
+      app.showToast("Connect your earbuds first.");
+      return;
+    }
+    const next = !state.ringing;
+    if (next && (await api()?.is_worn())) {
+      app.showToast("One is in your ear. Take it out first, this is loud.");
+      return;
+    }
+    sendSetting("ringing", next, renderRing, () => api()?.ring_buds(next));
+  });
+
+  // Charge reminder
+
+  function renderReminder() {
+    setSwitch("sw-reminder", state.reminder);
+    $("reminder-options").inert = !state.reminder;
+    setSegment(
+      "reminder-segmented",
+      "reminder-thumb",
+      (d) => Number(d.hour) === state.reminderHour,
+    );
+  }
+  $("sw-reminder").addEventListener("click", () => {
+    state.reminder = !state.reminder;
+    renderReminder();
+    api()?.set_reminder(state.reminder);
+  });
+  document.querySelectorAll("#reminder-segmented .segmented-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.reminderHour = Number(btn.dataset.hour);
+      renderReminder();
+      api()?.set_reminder_hour(state.reminderHour);
+    });
+  });
+
+  // Touch lock
+
+  $("sw-touch-lock").addEventListener("click", () => {
+    const locked = !!state.touchLock;
+    if (!locked && state.connected && !Object.values(state.gestures).some(Boolean)) {
+      app.showToast(
+        Object.keys(state.gestures).length
+          ? "Every gesture is already set to None."
+          : "Still reading your gestures. Try again in a moment.",
+      );
+      return;
+    }
+    sendSetting("touchLock", locked ? null : { ...state.gestures }, renderDeviceControls, () =>
+      api()?.set_touch_lock(!locked),
+    );
+  });
+
+  // Device details
+
+  function renderDetails() {
+    const { left, right, case: box } = state.firmware;
+    const buds = left && right && left !== right ? `Left ${left}, right ${right}` : left || right;
+    renderColor();
+    Object.entries({ firmware: buds, "case-firmware": box }).forEach(([id, text]) => {
+      const el = $(`details-${id}`);
+      el.textContent = text || "Not available";
+      el.classList.toggle("muted", !text);
+    });
+  }
+
   // Shared header and updates
 
   function renderTitle() {
@@ -766,6 +901,15 @@
   document.addEventListener("buds:page", () => {
     renderTitle();
     if (state.page === "device_controls") api()?.refresh_touch_controls();
+    if (state.page === "connections" && state.connected) api()?.refresh_connections();
+    if (state.page === "listening") {
+      renderListening();
+      api()?.refresh_listening();
+    }
+    if (state.page === "device_details") {
+      renderColor();
+      api()?.refresh_details();
+    }
     if (state.page === "noise_control") {
       renderAncMode();
       noise.play();
@@ -788,11 +932,19 @@
 
   window.__budsUpdate = (patch) => {
     Object.assign(state, patch);
-    if ("liveFolder" in patch) renderLive();
     renderAll();
   };
 
   function renderAll() {
+    renderListening();
+    renderShare();
+    renderAutoModes();
+    renderHearing();
+    renderSync();
+    renderWelcome();
+    renderShortcuts();
+    renderRing();
+    renderReminder();
     renderConnectionHeader();
     setSwitch("sw-startup", state.startup);
     setSwitch("sw-connect-card", state.connectCard);
@@ -802,10 +954,13 @@
     renderBattery();
     renderEqualizer();
     renderDeviceControls();
+    renderUpdate();
     renderConnections();
+    renderDetails();
   }
 
   lightEdges();
+  setSegment("listen-segmented", "listen-thumb", (d) => d.days === "7");
   buildEqualizerUI();
   renderThemeSelector();
   renderAll();

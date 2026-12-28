@@ -50,7 +50,7 @@ def installed_version() -> str | None:
 
 
 def current_choices() -> dict:
-    """The switches as they should start: on for a new install, unchanged for an update."""
+    """The switches to start with: the usual ones for a new install, unchanged for an update."""
     new = installed_version() is None
 
     def has_shortcut(folder):
@@ -60,7 +60,7 @@ def current_choices() -> dict:
         "desktop": has_shortcut("Desktop"),
         "startMenu": has_shortcut("Programs"),
         "startup": windows.starts_with_windows(),
-        "equalizer": new,
+        "equalizer": False,
     }
 
 

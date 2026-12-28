@@ -1,0 +1,338 @@
+package io.github.samiifound.earshot;
+
+import android.annotation.SuppressLint;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothSocket;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelUuid;
+import android.util.Log;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The Bluetooth connection to the earbuds. Everything that waits runs on one background thread, in
+ * order. News is delivered on the main thread.
+ */
+@SuppressLint("MissingPermission") // EarshotApp.missing() is checked before every connection
+final class Link {
+    private static final String TAG = "Earshot";
+    private static final UUID CONTROL_SERVICE =
+            UUID.fromString("0000079A-D102-11E1-9B23-00025B00A5A5");
+    private static final int[] RETRY_SECONDS = {3, 6, 12, 24, 45, 60};
+
+    interface Listener {
+        void onLink(boolean connected);
+
+        void onMessage(Protocol.Message message);
+
+        /** Whether it is worth trying to connect right now. */
+        boolean mayConnect();
+
+        /** Whether to keep trying after the usual attempts, because the app is open. */
+        boolean isWaiting();
+    }
+
+    /** Something to do on the background thread, with the result handed back on the main one. */
+    abstract static class Job {
+        abstract boolean run();
+
+        void done(boolean ok) {}
+    }
+
+    final Protocol protocol = new Protocol();
+    private final BluetoothAdapter adapter;
+    private final Listener listener;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
+    private final ArrayBlockingQueue<Protocol.Message> answers = new ArrayBlockingQueue<>(16);
+    private volatile int awaited = -1;
+    private volatile BluetoothSocket socket;
+    private volatile boolean connected;
+    private volatile String address;
+    private int attempts;
+    private Future<?> next;
+
+    Link(BluetoothAdapter adapter, Listener listener) {
+        this.adapter = adapter;
+        this.listener = listener;
+    }
+
+    boolean isConnected() {
+        return connected;
+    }
+
+    boolean isCurrent(BluetoothDevice device) {
+        return device != null && device.getAddress().equals(address);
+    }
+
+    void submit(final Job job) {
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                try {
+                    ok = job.run();
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "A request to the earbuds failed", e);
+                }
+                final boolean result = ok;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        job.done(result);
+                    }
+                });
+            }
+        });
+    }
+
+    // Connection
+
+    /** Tries to connect now, and starts the count of attempts again. */
+    synchronized void wake() {
+        attempts = 0;
+        schedule(0);
+    }
+
+    /** Tries again in a moment, unless {@link #rest} is called first. */
+    synchronized void wakeSoon() {
+        attempts = 0;
+        schedule(RETRY_SECONDS[0]);
+    }
+
+    synchronized void rest() {
+        if (next != null) next.cancel(false);
+    }
+
+    private synchronized void schedule(int seconds) {
+        if (next != null) next.cancel(false);
+        next = worker.schedule(new Runnable() {
+            @Override
+            public void run() {
+                attempt();
+            }
+        }, seconds, TimeUnit.SECONDS);
+    }
+
+    private void attempt() {
+        if (connected || !listener.mayConnect()) return;
+        if (connect()) return;
+        synchronized (this) {
+            if (attempts >= RETRY_SECONDS.length && !listener.isWaiting()) return;
+            int wait = RETRY_SECONDS[Math.min(attempts, RETRY_SECONDS.length - 1)];
+            attempts++;
+            schedule(wait);
+        }
+    }
+
+    /** The paired earbuds, or null. Another realme model is used only if there are no Buds Air 7. */
+    BluetoothDevice findBuds() {
+        BluetoothDevice best = null;
+        int bestScore = 0;
+        try {
+            for (BluetoothDevice device : adapter.getBondedDevices()) {
+                int score = score(device);
+                if (score > bestScore) {
+                    best = device;
+                    bestScore = score;
+                }
+            }
+        } catch (SecurityException e) {
+            return null; // the permission was taken away meanwhile
+        }
+        return best;
+    }
+
+    static int score(BluetoothDevice device) {
+        String name = device.getName() == null ? "" : device.getName().toLowerCase(Locale.ROOT);
+        int score = 0;
+        if (name.contains("buds air7") || name.contains("buds air 7")) score = 5;
+        else if (name.contains("realme") && name.contains("buds")) score = 1;
+        ParcelUuid[] services = device.getUuids();
+        if (services != null) {
+            for (ParcelUuid service : services) {
+                if (service.getUuid().equals(CONTROL_SERVICE)) return score + 2;
+            }
+        }
+        return score;
+    }
+
+    private boolean connect() {
+        BluetoothDevice device = findBuds();
+        if (device == null) return false;
+        BluetoothSocket opened = open(device, true);
+        if (opened == null) opened = open(device, false);
+        if (opened == null) return false;
+
+        socket = opened;
+        address = device.getAddress();
+        connected = true;
+        startReading(opened);
+        if (!greet()) return false;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                if (connected) listener.onLink(true);
+            }
+        });
+        return true;
+    }
+
+    private BluetoothSocket open(BluetoothDevice device, boolean secure) {
+        BluetoothSocket candidate = null;
+        try {
+            candidate = secure
+                    ? device.createRfcommSocketToServiceRecord(CONTROL_SERVICE)
+                    : device.createInsecureRfcommSocketToServiceRecord(CONTROL_SERVICE);
+            candidate.connect();
+            return candidate;
+        } catch (IOException | SecurityException e) {
+            Log.i(TAG, "Couldn't connect: " + e.getMessage());
+            close(candidate);
+            return null;
+        }
+    }
+
+    /** Says hello, then asks for everything the app shows. */
+    private boolean greet() {
+        byte[][] first = {protocol.hello(), protocol.auth()};
+        for (byte[] message : first) {
+            pause(300);
+            send(message);
+        }
+        pause(300);
+        byte[][] questions = {
+            protocol.askNoise(),
+            protocol.askBattery(),
+            protocol.askGestures(),
+            protocol.askNoiseCycle(),
+            protocol.askFeatures(),
+            protocol.askVolumeEnhancer(),
+            protocol.askDevices(),
+            protocol.askFirmware(),
+            protocol.askColor(),
+        };
+        for (byte[] question : questions) send(question);
+        return connected;
+    }
+
+    private static void pause(long milliseconds) {
+        try {
+            Thread.sleep(milliseconds);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Closes the connection. Safe to call from any thread. */
+    void drop() {
+        BluetoothSocket old;
+        synchronized (this) {
+            old = socket;
+            socket = null;
+            if (old == null) return;
+            connected = false;
+        }
+        close(old);
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!connected) listener.onLink(false);
+            }
+        });
+    }
+
+    private static void close(BluetoothSocket socket) {
+        if (socket == null) return;
+        try {
+            socket.close();
+        } catch (IOException e) {
+            Log.i(TAG, "Couldn't close: " + e.getMessage());
+        }
+    }
+
+    // Messages
+
+    private void startReading(final BluetoothSocket source) {
+        new Thread("earbuds") {
+            @Override
+            public void run() {
+                Protocol.Reader reader = new Protocol.Reader();
+                byte[] buffer = new byte[512];
+                try {
+                    InputStream in = source.getInputStream();
+                    int count;
+                    while (source == socket && (count = in.read(buffer)) >= 0) {
+                        read(reader, buffer, count);
+                    }
+                } catch (IOException e) {
+                    Log.i(TAG, "The connection ended: " + e.getMessage());
+                }
+                if (source == socket) drop();
+            }
+        }.start();
+    }
+
+    private void read(Protocol.Reader reader, byte[] buffer, int count) {
+        try {
+            for (Protocol.Message message : reader.add(buffer, count)) handle(message);
+        } catch (RuntimeException e) { // a message this app doesn't understand
+            Log.w(TAG, "Skipped a message", e);
+        }
+    }
+
+    private void handle(final Protocol.Message message) {
+        if (message.command == awaited) answers.offer(message);
+        boolean canEq = Boolean.TRUE.equals(message.values.get("canEq"));
+        if (canEq || message.command == Protocol.EQ_CHANGED) send(protocol.askPresets());
+        if (message.values.isEmpty()) return;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                listener.onMessage(message);
+            }
+        });
+    }
+
+    boolean send(byte[] message) {
+        BluetoothSocket current = socket;
+        if (current == null) return false;
+        try {
+            current.getOutputStream().write(message);
+            return true;
+        } catch (IOException e) {
+            Log.i(TAG, "Couldn't send: " + e.getMessage());
+            drop();
+            return false;
+        }
+    }
+
+    /** Whether the buds answered and agreed. Only for jobs on the background thread. */
+    boolean isAccepted(byte[] message, int answer) {
+        Protocol.Message reply = ask(message, answer);
+        return reply != null && !reply.isRefusal();
+    }
+
+    /** Sends a message and waits for its answer, or null. Only for jobs on the background thread. */
+    Protocol.Message ask(byte[] message, int answer) {
+        answers.clear();
+        awaited = answer;
+        try {
+            return send(message) ? answers.poll(1500, TimeUnit.MILLISECONDS) : null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            awaited = -1;
+        }
+    }
+}

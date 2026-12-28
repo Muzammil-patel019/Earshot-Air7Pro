@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.samiifound.earshot'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.samiifound.earshot'
+        minSdk 28
+        targetSdk 34
+        versionCode 13
+        versionName '3.0.0' // also in res/values/strings.xml
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

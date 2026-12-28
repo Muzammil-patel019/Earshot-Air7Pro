@@ -40,7 +40,7 @@ class BudsTray:
             for name in ("anc", "transparency", "normal", "disconnected")
         }
         self._icon = _TrayIcon(
-            name="RealmeBudsControl",
+            name="Earshot",
             icon=self._images["disconnected"],
             title="Earshot",
             menu=pystray.Menu(pystray.MenuItem("Open Earshot", on_open, default=True)),

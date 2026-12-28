@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="signal">#FF6A3D</color>
+    <color name="background_dark">#111111</color>
+    <color name="background_light">#EFEEEB</color>
+    <color name="background">#EFEEEB</color>
+    <color name="widget_background">#FAFAF8</color>
+    <color name="widget_text">#141413</color>
+    <color name="widget_text_quiet">#5C5C58</color>
+    <color name="widget_track">#D9D8D3</color>
+    <color name="widget_tile">#F0EFEB</color>
+    <color name="widget_thumb">#141413</color>
+    <color name="widget_thumb_text">#FAFAF8</color>
+    <color name="widget_low">#D92840</color>
+</resources>

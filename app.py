@@ -1,17 +1,17 @@
 """Starts Earshot and connects its parts: Bluetooth, windows, tray and walk-away lock."""
 
 import ctypes
-import os
 import sys
 import threading
 import time
 from ctypes import wintypes
 
-import live_code
+import sound_apps
 import windows
 from bluetooth_transport import BluetoothTransport
 from buds_protocol import ANCMode
 from gui import BudsControlGUI
+from listening import SoundWatch
 from tray_app import BudsTray
 from walk_lock import WalkAwayLock, bluetooth_link_state
 
@@ -32,17 +32,13 @@ _kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 
-def claim_single_instance(patience: float) -> bool:
+def claim_single_instance() -> bool:
     """False if Earshot is already running. Windows frees the claim when this process ends."""
-    deadline = time.monotonic() + patience
-    while True:
-        mutex = _kernel32.CreateMutexW(None, False, MUTEX_NAME)
-        if ctypes.get_last_error() != ERROR_ALREADY_EXISTS:
-            return True
-        _kernel32.CloseHandle(mutex)
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(0.25)
+    mutex = _kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    if ctypes.get_last_error() != ERROR_ALREADY_EXISTS:
+        return True
+    _kernel32.CloseHandle(mutex)
+    return False
 
 
 def show_running_instance():
@@ -65,8 +61,7 @@ def watch_for_second_start(on_start):
 
 
 def main():
-    # After a live-editing restart, give the previous copy time to close.
-    if not claim_single_instance(patience=20 if "--restarted" in sys.argv else 0):
+    if not claim_single_instance():
         show_running_instance()
         return
     windows.use_full_resolution()
@@ -87,29 +82,20 @@ def main():
         return False
 
     def exit_app():
+        sound_watch.stop()
+        gui.sync.stop()
         walk_lock.stop()
+        if gui.state["ringing"]:
+            transport.ring(False)
         transport.stop()
         tray.stop()
         gui.quit()
-
-    def restart_app():
-        """Closes this copy and opens a fresh one on the same page."""
-        args = [f"--page={gui.current_page()}"]
-        if not gui.is_visible():
-            args.append("--minimized")
-        live_code.restart(args)
-        closer = threading.Timer(8, os._exit, args=(0,))  # in case something hangs
-        closer.daemon = True
-        closer.start()
-        exit_app()
 
     gui = BudsControlGUI(
         transport=transport,
         walk_lock=walk_lock,
         on_mode_select=select_mode,
-        on_restart=lambda: threading.Thread(target=restart_app, daemon=True).start(),
         on_exit=exit_app,
-        start_page=next((a[7:] for a in sys.argv if a.startswith("--page=")), None),
         start_minimized="--minimized" in sys.argv,
     )
     # The tray reports clicks on the thread that keeps the icon alive, so don't hold it up.
@@ -119,6 +105,22 @@ def main():
             target=gui.show_tray_menu, args=(x, y), daemon=True
         ).start(),
     )
+
+    sound_watch = SoundWatch(
+        playing=sound_apps.playing,
+        is_earbuds=sound_apps.is_earbuds,
+        transport=transport,
+        auto_modes=gui.auto_modes,
+        log=gui.listening,
+        on_listening=gui.on_listened,
+    )
+    gui.reminder.notify = tray.notify
+    gui.updates.notify = tray.notify
+
+    def look_at_the_clock():
+        while not gui.exiting:
+            gui.reminder.look()
+            time.sleep(60)
 
     def on_state_change(connected: bool):
         walk_lock.on_connection(connected, dict(transport.battery_info))
@@ -136,19 +138,17 @@ def main():
     transport.on_battery_change = gui.update_battery
     transport.on_controls_change = gui.update_controls
     transport.on_connections_change = gui.update_connections
+    transport.on_details_change = gui.update_details
+    transport.on_equalizer_change = gui.update_equalizer
 
     tray.run()
     transport.start()
+    threading.Thread(target=sound_watch.run, daemon=True).start()
+    threading.Thread(target=look_at_the_clock, daemon=True).start()
+    gui.sync.start()
+    gui.updates.start()
+    gui.shortcuts.start()
     watch_for_second_start(gui.show_window)
-
-    live_folder = live_code.saved_folder()
-    if live_folder and getattr(sys, "frozen", False):
-        live_code.Watcher(
-            live_folder,
-            on_ui_change=gui.reload_pages,
-            on_code_change=restart_app,
-            on_error=lambda message: tray.notify("Change not loaded yet", message),
-        ).start()
 
     try:
         gui.mainloop()

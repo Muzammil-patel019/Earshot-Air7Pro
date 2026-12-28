@@ -1,6 +1,6 @@
 // Python moves the card; this fills it.
 (() => {
-  const { $, api, makeBuds, applyTheme } = window.BudsApp;
+  const { $, api, makeBuds, paintBuds, colorOf, applyTheme } = window.BudsApp;
   const LOW = 20;
   const TICKS = 13;
   const STAY = 7000;
@@ -70,8 +70,12 @@
 
   function update(patch) {
     if (patch.theme) applyTheme(patch.theme);
+    if ("budColor" in patch) paintBuds(colorOf(patch) ?? "grey");
     if (patch.deviceName) $("name").textContent = patch.deviceName;
-    if ("preview" in patch) $("status").textContent = patch.preview ? "Preview" : "Connected";
+    if (patch.note) {
+      $("status").textContent = patch.note;
+      leaveSoon();
+    }
     if (patch.battery) battery = patch.battery;
     render();
   }

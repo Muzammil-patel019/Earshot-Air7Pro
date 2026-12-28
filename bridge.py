@@ -5,7 +5,7 @@ import threading
 
 import webview
 
-import live_code
+import sound_apps
 import windows
 from buds_protocol import ANCMode
 
@@ -46,6 +46,9 @@ class Bridge:
     def refresh_touch_controls(self):
         self._gui.transport.refresh_touch_controls()
 
+    def refresh_details(self):
+        self._gui.transport.refresh_details()
+
     def set_anc_cycle(self, mask: int) -> bool:
         return self._send("ancCycleMask", mask, self._gui.transport.set_anc_cycle_mask)
 
@@ -64,11 +67,32 @@ class Bridge:
     def set_hi_res(self, enabled: bool) -> bool:
         return self._send("hiRes", enabled, self._gui.transport.set_hi_res)
 
+    def set_wind_noise(self, enabled: bool) -> bool:
+        return self._send("windNoise", enabled, self._gui.transport.set_wind_noise)
+
+    def set_voice_enhancement(self, enabled: bool) -> bool:
+        return self._send("voiceEnhancement", enabled, self._gui.transport.set_voice_enhancement)
+
+    def set_auto_answer(self, enabled: bool) -> bool:
+        return self._send("autoAnswer", enabled, self._gui.transport.set_auto_answer)
+
+    def is_worn(self) -> bool:
+        return bool(self._gui.transport.is_worn())
+
+    def ring_buds(self, on: bool) -> bool:
+        return self._gui.ring(on)
+
+    def set_touch_lock(self, enabled: bool) -> bool:
+        return self._gui.set_touch_lock(enabled)
+
     def set_dual_connection(self, enabled: bool) -> bool:
         return self._send("dualEnabled", enabled, self._gui.transport.set_dual_connection)
 
     def refresh_connections(self):
-        self._gui.transport.refresh_dual_devices()
+        self._gui.transport.refresh_connections()
+
+    def look_at_connections(self):
+        self._gui.transport.look_at_connections()
 
     def device_action(self, mac: str, action: int):
         self._gui.transport.device_action(bytes.fromhex(mac), action)
@@ -79,16 +103,89 @@ class Bridge:
     # App
 
     def set_eq(self, preset: str, gains: list) -> dict:
-        return {"status": self._gui.set_equalizer(preset, [float(g) for g in gains])}
+        status = self._gui.set_equalizer(preset, [float(g) for g in gains])
+        self._gui.note_equalizer()
+        return {"status": status}
+
+    def set_eq_on_buds(self, on: bool) -> bool:
+        return self._gui.set_eq_on_buds(on)
+
+    def start_hearing_test(self) -> bool:
+        """False if the sound of this PC doesn't go to the earbuds."""
+        try:
+            output, _ = sound_apps.playing()
+        except OSError:
+            return False
+        if not sound_apps.is_earbuds(output):
+            return False
+        self._gui.test_hearing(True)
+        return True
+
+    def stop_hearing_test(self):
+        self._gui.test_hearing(False)
+
+    def set_hearing(self, profile: dict | None, on: bool) -> bool:
+        return self._gui.set_hearing(profile, on)
+
+    def pair_phone(self):
+        self._gui.pair_phone()
+
+    def stop_sync(self):
+        self._gui.sync.stop_syncing()
+
+    def finish_welcome(self):
+        self._gui.finish_welcome()
+
+    def open_bluetooth(self):
+        os.startfile("ms-settings:bluetooth")
+
+    def set_shortcuts(self, enabled: bool) -> bool:
+        return self._gui.shortcuts.set_enabled(enabled)
+
+    def set_shortcut_keys(self, name: str, held: int, key: int) -> bool:
+        return self._gui.shortcuts.set_keys(name, held, key)
+
+    def pause_shortcuts(self, paused: bool):
+        self._gui.shortcuts.pause(paused)
+
+    def set_reminder(self, enabled: bool) -> bool:
+        return self._gui.reminder.set_enabled(enabled)
+
+    def set_reminder_hour(self, hour: int) -> bool:
+        return self._gui.reminder.set_hour(hour)
 
     def set_device_name(self, name: str):
         self._gui.set_device_name(name)
+
+    def set_bud_color(self, color: str | None):
+        self._gui.set_bud_color(color)
 
     def set_theme_override(self, choice: str):
         self._gui.set_theme_choice(choice)
 
     def set_startup(self, enabled: bool):
         windows.set_start_with_windows(enabled)
+
+    def set_auto_modes(self, enabled: bool) -> bool:
+        return self._gui.auto_modes.set_enabled(enabled)
+
+    def set_auto_rules(self, rules: list) -> bool:
+        return self._gui.auto_modes.set_rules(rules)
+
+    def list_apps(self) -> list[dict]:
+        return sound_apps.choices()
+
+    def choose_app(self) -> dict | None:
+        picked = self._gui.window.create_file_dialog(
+            webview.FileDialog.OPEN, file_types=("Programs (*.exe)",)
+        )
+        if not picked:
+            return None
+        path = os.path.normpath(picked if isinstance(picked, str) else picked[0])
+        return {"path": path, "name": sound_apps.display_name(path)}
+
+    def refresh_listening(self):
+        self._gui.update_listening()
 
     def set_walk_lock(self, enabled: bool) -> bool:
         return self._gui.walk_lock.set_enabled(enabled)
@@ -110,26 +207,12 @@ class Bridge:
     def close_connect_card(self):
         self._gui.hide_connect_card()
 
-    def choose_live_folder(self) -> dict:
-        picked = self._gui.window.create_file_dialog(webview.FileDialog.FOLDER)
-        if not picked:
-            return {"ok": False}
-        folder = os.path.normpath(picked if isinstance(picked, str) else picked[0])
-        if not live_code.is_app_folder(folder):
-            return {"ok": False, "error": "That folder has no app.py. Pick your project folder."}
-        return self._set_live_folder(folder)
+    def check_for_update(self) -> bool:
+        """True if GitHub answered."""
+        return self._gui.updates.check()
 
-    def stop_live_folder(self) -> dict:
-        return self._set_live_folder(None)
-
-    def _set_live_folder(self, folder: str | None) -> dict:
-        try:
-            live_code.save_folder(folder)
-        except OSError as exc:
-            print(f"[Live] Couldn't save the folder: {exc}")
-            return {"ok": False, "error": "Couldn't save the folder. Try again."}
-        self._gui.on_restart()
-        return {"ok": True}
+    def install_update(self):
+        self._gui.updates.install()
 
     # Windows
 

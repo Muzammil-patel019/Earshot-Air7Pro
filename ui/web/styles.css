@@ -372,10 +372,12 @@ body {
 }
 
 /* Slim and without the arrows Windows adds. */
-.page::-webkit-scrollbar {
+.page::-webkit-scrollbar,
+.apps-list::-webkit-scrollbar {
   width: 6px;
 }
-.page::-webkit-scrollbar-thumb {
+.page::-webkit-scrollbar-thumb,
+.apps-list::-webkit-scrollbar-thumb {
   border-radius: 3px;
   background: var(--track);
 }
@@ -490,20 +492,11 @@ body {
   padding: 28px 28px 20px;
 }
 
-/* The Earshot mark: an e that is also an ear, with a bud in it. */
 .brand {
   display: block;
-  height: 84px;
+  width: 96px;
+  height: 96px;
   margin: 4px 0 22px;
-  fill: none;
-  stroke: var(--text);
-  stroke-width: 24;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.brand circle {
-  fill: var(--signal);
-  stroke: none;
 }
 
 .num {
@@ -913,6 +906,10 @@ button.tray-cell:active {
   border-top: 1px solid var(--hair);
 }
 
+.row[hidden]:first-child + .row {
+  border-top: 0;
+}
+
 .row-text {
   min-width: 0;
 }
@@ -982,10 +979,6 @@ button.tray-cell:active {
   align-content: start;
   gap: 0;
   padding-top: 4px;
-}
-
-.settings-pair {
-  display: contents;
 }
 
 .settings .group-title {
@@ -1058,6 +1051,16 @@ button.tray-cell:active {
 }
 .btn-danger:hover {
   background: color-mix(in srgb, var(--low) 14%, transparent);
+}
+
+.btn-stop,
+.btn-stop:hover {
+  background: color-mix(in srgb, var(--low) 14%, transparent);
+  color: var(--low-text);
+}
+.btn:disabled {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .pill-switch {
@@ -1803,6 +1806,27 @@ button.tray-cell:active {
   bottom: 23px;
 }
 
+.row-known {
+  width: 100%;
+  text-align: left;
+}
+.row-known .chevron {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t-state);
+}
+.row-known[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+.row-known[aria-expanded="true"] {
+  border-bottom: 1px solid var(--hair);
+}
+
 /* Overlays */
 .modal-backdrop {
   position: fixed;
@@ -1871,6 +1895,544 @@ button.tray-cell:active {
   transform: none;
 }
 
+/* Listening */
+.listen-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.listen-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.segmented-2 {
+  min-width: 168px;
+}
+.segmented-2 .segmented-thumb {
+  width: calc((100% - 8px) / 2);
+}
+
+.listen-chart {
+  position: relative;
+  height: clamp(150px, 100cqh - 420px, 230px);
+  padding-right: 48px;
+  border-radius: 10px;
+  touch-action: pan-y;
+  --labels: 26px;
+}
+
+/* The top of the scale, half of it, and the ground */
+.listen-line {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, var(--hair) calc(100% - 48px), transparent 0);
+}
+.listen-line.is-half {
+  top: calc((100% - var(--labels)) / 2);
+}
+.listen-line span {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  width: 40px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.listen-bars {
+  position: relative;
+  height: 100%;
+  display: flex;
+}
+
+.listen-bar {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding-bottom: var(--labels);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.listen-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 var(--labels);
+  height: 1px;
+  background: var(--edge-mid);
+}
+.listen-bar i {
+  display: flex;
+  align-items: flex-end;
+  width: min(28px, 100% - 2px);
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+  background: var(--track);
+  transition:
+    height var(--t-move) var(--soft),
+    background-color var(--t-press);
+}
+.listen-bar b {
+  width: 100%;
+  background: var(--switch-off);
+  transition:
+    height var(--t-move) var(--soft),
+    background-color var(--t-press);
+}
+.listen-bar.is-picked i {
+  background: color-mix(in srgb, var(--signal) 32%, var(--surface-1));
+}
+.listen-bar.is-picked b {
+  background: var(--signal);
+}
+
+/* What the two parts of a bar mean, with the figures of the chosen day */
+.listen-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.listen-legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.listen-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--signal) 32%, var(--surface-1));
+}
+.listen-legend .is-sound {
+  background: var(--signal);
+}
+.listen-legend b {
+  font-weight: 500;
+  color: var(--text);
+}
+.listen-bar span {
+  position: absolute;
+  bottom: 0;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.listen-bar.is-picked span {
+  color: var(--text);
+}
+
+.listen-group {
+  padding: 8px 28px;
+}
+
+.listen-row {
+  padding: 10px 0 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+}
+.listen-row > :first-child {
+  color: var(--text-2);
+}
+.listen-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+.listen-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+  transition: width var(--t-move) var(--soft);
+}
+
+/* While the touch lock is on */
+.bud-col {
+  transition: opacity var(--t-state);
+}
+.bud-col[inert] {
+  opacity: 0.4;
+}
+
+/* Setup code */
+.share-code {
+  margin-top: 8px;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.row-share .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Hearing test */
+.hearing-card {
+  width: min(440px, 100% - 40px);
+}
+.modal-text {
+  color: var(--text-2);
+}
+.hearing-level {
+  margin: 26px 6px 0;
+}
+.hearing-ends {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.hearing-result {
+  margin-top: 22px;
+}
+.hearing-result svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.hearing-result path {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hearing-result .hearing-zero {
+  stroke: var(--hair);
+  stroke-width: 1;
+}
+.hearing-left {
+  stroke: var(--signal);
+}
+.hearing-right {
+  stroke: var(--text);
+  stroke-dasharray: 1 7;
+}
+.hearing-result text {
+  fill: var(--text-2);
+  font: 11px var(--font-mono);
+  text-anchor: middle;
+}
+.hearing-key {
+  margin-top: 12px;
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+}
+.hearing-key span::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  margin-right: 8px;
+  border-top: 2.5px solid var(--signal);
+  vertical-align: middle;
+}
+.hearing-key .is-right::before {
+  border-top: 2.5px dotted var(--text);
+}
+
+/* Pairing */
+.pair-picture {
+  margin: 22px auto 0;
+  width: 208px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #ffffff; /* cameras need dark on light, in both themes */
+}
+.pair-picture svg {
+  display: block;
+  fill: #111111;
+}
+.pair-or {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pair-code {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 17px;
+  user-select: text;
+}
+
+/* Introduction */
+.welcome-card {
+  width: min(420px, 100% - 40px);
+}
+#welcome-buds {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 190px;
+  margin-bottom: 14px;
+}
+#welcome-buds[hidden] {
+  display: none;
+}
+#welcome-buds.is-small {
+  zoom: 0.68;
+}
+.welcome-yours {
+  margin-top: 18px;
+}
+.welcome-yours[hidden] {
+  display: none;
+}
+.welcome-extra {
+  margin-top: 18px;
+}
+.welcome-card .modal-actions {
+  margin-top: 26px;
+  align-items: center;
+}
+.welcome-dots {
+  margin-right: auto;
+  display: flex;
+  gap: 6px;
+}
+.welcome-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--edge-mid);
+  transition:
+    width var(--t-state) var(--soft),
+    background var(--t-state);
+}
+.welcome-dots .is-on {
+  width: 18px;
+  background: var(--signal);
+}
+.welcome-tray {
+  padding: 30px 0 34px;
+}
+.welcome-tray svg {
+  display: block;
+  width: 100%;
+}
+.tray-bar {
+  fill: var(--surface-2);
+  stroke: var(--edge-dim);
+}
+.tray-other {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tray-spot {
+  fill: var(--edge-dim);
+}
+.welcome-tray text {
+  fill: var(--text-2);
+  font: 13px var(--font-sans);
+}
+
+/* Keyboard shortcuts */
+.keys {
+  min-width: 128px;
+  justify-content: center;
+  text-align: center;
+}
+.keys.is-choosing {
+  color: var(--text-2);
+}
+
+/* Automatic modes */
+.auto-rules {
+  transition: opacity var(--t-state);
+}
+.auto-rules.is-idle {
+  opacity: 0.45;
+}
+
+.auto-rule {
+  position: relative;
+  padding: 12px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)) 40px;
+  align-items: center;
+  gap: 8px 22px;
+  border-top: 1px solid var(--hair);
+}
+.auto-rule.is-on::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: -16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+}
+.auto-rule .row-title,
+.auto-rule .row-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-cell {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.apps-list {
+  max-height: min(320px, 100vh - 260px);
+  margin-inline: -10px;
+  overflow: hidden auto;
+}
+.apps-list > .row-hint {
+  padding: 10px;
+}
+.apps-row {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+}
+.apps-row + .apps-row {
+  border-top: 0;
+}
+.apps-row:hover {
+  background: var(--surface-2);
+}
+
+/* What automatic modes do, and ideas for them */
+.auto-about {
+  max-width: 68ch;
+  margin-top: 18px;
+  color: var(--text-2);
+}
+.auto-examples {
+  padding: 4px 0 14px;
+  list-style: none;
+}
+.auto-examples[hidden] {
+  display: none;
+}
+.auto-examples li {
+  padding: 9px 0;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 16px;
+  color: var(--text-2);
+}
+.auto-examples b {
+  font-weight: 400;
+  color: var(--text);
+}
+
+/* Colour picker */
+.color-panel {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  align-items: center;
+  gap: 28px;
+  padding-block: 12px;
+}
+
+.color-stage {
+  position: relative;
+  height: 264px;
+}
+
+.color-stage .buds-3d {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.color-name {
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.color-options {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.color-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: color var(--t-state);
+}
+
+.color-option:has(:checked),
+.color-option:hover {
+  color: var(--text);
+}
+
+.color-option input {
+  position: absolute;
+  opacity: 0;
+}
+
+/* The case from the front: its lid, the seam, its base. */
+.color-chip {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(var(--lid) 0 45%, var(--seam) 45% 49%, var(--base) 49%);
+  outline: 2px solid transparent;
+  outline-offset: 4px;
+  transition: outline-color var(--t-state);
+}
+.color-option :checked + .color-chip {
+  outline-color: var(--text);
+}
+.color-option :focus-visible + .color-chip {
+  outline-color: var(--signal);
+}
+
+.is-grey {
+  --lid: #909196;
+  --seam: #3c3d40;
+  --base: #6e6f74;
+}
+.is-gold {
+  --lid: #e6dfd1;
+  --seam: #a3977f;
+  --base: #cdc2ad;
+}
+.is-purple {
+  --lid: rgba(178, 150, 226, 0.45);
+  --seam: #d9cdf0;
+  --base: #a698c4;
+}
+.is-green {
+  --lid: rgba(130, 168, 160, 0.4);
+  --seam: #b4c4c0;
+  --base: #6c7d79;
+}
+
 /* Narrow windows */
 @container (max-width: 700px) {
   .stack {
@@ -1888,6 +2450,29 @@ button.tray-cell:active {
   }
   .noise {
     display: none;
+  }
+  .auto-rule {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-right: 48px;
+  }
+  .auto-rule .row-text {
+    grid-column: 1 / -1;
+  }
+  .auto-remove {
+    position: absolute;
+    top: 10px;
+    right: 0;
+  }
+  .listen-chart {
+    height: 170px;
+  }
+  .listen-group {
+    padding-inline: 22px;
+  }
+  .color-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-bottom: 22px;
   }
   .hero-word {
     font-size: 48px;

@@ -1,10 +1,61 @@
 // The earbuds and their case, drawn from 3D models with WebGL, and only while something moves.
 // buds.bin is the right bud, in millimetres; the left one is its mirror image.
-// case.bin is the base and the lid. X is right, Y is away from the viewer, Z is up.
+// case.bin is the base, the lid and the fittings inside a clear lid. X is right, Y is away from the viewer, Z is up.
 (() => {
   const app = window.BudsApp;
   const { springTo, jumpTo, prefersReducedMotion } = app;
   const DEG = Math.PI / 180;
+
+  // How each finish reflects light: case, inside of the case and its gloss, front of the bud,
+  // thin edge, body, ear tip. `glass` is the tint of a lid you can see through.
+  const FINISHES = {
+    grey: {
+      paint: [
+        [0.15, 0.152, 0.158],
+        [0.006, 0.006, 0.006],
+        [0.013, 0.013, 0.013],
+        [0.21, 0.213, 0.223],
+        [0.36, 0.365, 0.38],
+        [0.007, 0.007, 0.007],
+        [0.044, 0.044, 0.045],
+      ],
+    },
+    gold: {
+      paint: [
+        [0.55, 0.49, 0.4],
+        [0.36, 0.33, 0.28],
+        [0.03, 0.03, 0.03],
+        [0.56, 0.5, 0.41],
+        [0.8, 0.72, 0.6],
+        [0.36, 0.33, 0.285],
+        [0.36, 0.335, 0.29],
+      ],
+    },
+    purple: {
+      paint: [
+        [0.36, 0.32, 0.46],
+        [0.108, 0.088, 0.172],
+        [0.03, 0.03, 0.03],
+        [0.4, 0.345, 0.54],
+        [0.6, 0.54, 0.76],
+        [0.115, 0.094, 0.182],
+        [0.2, 0.165, 0.31],
+      ],
+      glass: [0.4, 0.29, 0.62],
+    },
+    green: {
+      paint: [
+        [0.135, 0.158, 0.155],
+        [0.029, 0.036, 0.0352],
+        [0.022, 0.022, 0.022],
+        [0.175, 0.203, 0.198],
+        [0.33, 0.375, 0.368],
+        [0.027, 0.0335, 0.0328],
+        [0.036, 0.0445, 0.0435],
+      ],
+      glass: [0.2, 0.27, 0.262],
+    },
+  };
 
   const VERTEX = `
     attribute vec3 position, normal;
@@ -39,6 +90,8 @@
     uniform vec2 taps[3];  // ripples on the front: how far they have spread, how bright
     uniform float held;    // how far the line on the front has filled
     uniform vec4 led;      // the light bar on the case
+    uniform vec3 paint[7]; // see FINISHES
+    uniform vec4 glass;    // tint, and how much of the clear lid is showing
     varying vec3 vPos, vNormal, vSpot;
     varying float vShade, vMat;
 
@@ -66,21 +119,46 @@
 
     float wrap(vec3 n, vec3 l) { return max(0.0, dot(n, normalize(l)) * 0.6 + 0.4); }
 
+    vec3 film(vec3 light) {
+      light = (light * (2.51 * light + 0.03)) / (light * (2.43 * light + 0.59) + 0.14);
+      return pow(clamp(light, 0.0, 1.0), vec3(1.0 / 2.2));
+    }
+
+    // Clear plastic: almost nothing face on, darker and more tinted where it is seen edge on.
+    vec4 clearPlastic(vec3 n, vec3 v) {
+      if (!gl_FrontFacing) n = -n;
+      bool within = vMat < 7.5;
+      float facing = max(0.0, dot(n, v));
+      vec3 r = reflect(-v, n);
+      float rim = pow(1.0 - facing, 2.2);
+      float body = mix(0.07, 0.6, rim);
+      if (vMat > 8.5 && abs(vSpot.z - 0.2) < 0.21) body = 0.7; // the lip
+      float fill = wrap(n, vec3(-75.0, -55.0, 10.0)) + wrap(n, vec3(85.0, -34.0, 18.0)) + 0.9 * wrap(n, vec3(0.0, -20.0, 95.0));
+      float shine = (0.045 + 0.955 * pow(1.0 - facing, 5.0)) * studio(vPos, r, 0.08);
+      vec3 gloss = film(vec3(shine) * mix(glass.rgb, vec3(1.0), 0.6) * (gl_FrontFacing && !within ? 0.42 : 0.12));
+      vec3 color = film(glass.rgb * fill * 0.28) * body + gloss;
+      return vec4(color, clamp(max(body, max(gloss.r, max(gloss.g, gloss.b))), 0.0, 1.0));
+    }
+
     void main() {
       vec3 n = normalize(vNormal);
       vec3 v = normalize(vec3(0.0, -190.0, 0.0) - vPos);
-      vec3 base = vec3(0.007);
+      if (glass.a > 0.0) {
+        gl_FragColor = clearPlastic(n, v) * alpha * glass.a;
+        return;
+      }
+      vec3 base = paint[5];
       vec3 f0 = vec3(0.055);
       float rough = 0.13, matte = 1.0;
       bool metal = vMat > 8.5;
-      if (metal) { f0 = vec3(0.150, 0.152, 0.158); rough = 0.52; matte = 0.0; }               // case
+      if (metal) { f0 = paint[0]; rough = 0.52; matte = 0.0; }                                // case
       else if (vMat > 7.5) { base = vec3(0.02); rough = 0.4; }                                    // light bar
-      else if (vMat > 6.5) { base = vec3(0.006); f0 = vec3(0.013); rough = 0.46; }          // inside of the case
+      else if (vMat > 6.5) { base = paint[1]; f0 = paint[2]; rough = 0.46; }                // inside of the case
       else if (vMat > 5.5) { f0 = vec3(0.90, 0.68, 0.38); rough = 0.62; matte = 0.0; }         // contacts
       else if (vMat > 4.5) { f0 = vec3(0.01); rough = 0.7; }                                // mesh
-      else if (vMat > 3.5) { base = vec3(0.044, 0.044, 0.045); f0 = vec3(0.035); rough = 0.55; } // silicone
-      else if (vMat > 1.5 && vMat < 2.5) { f0 = vec3(0.36, 0.365, 0.38); rough = 0.30; matte = 0.0; } // thin edge
-      else if (vMat > 0.5) { f0 = vec3(0.21, 0.213, 0.223); rough = 0.52; matte = 0.0; }  // graphite front and groove
+      else if (vMat > 3.5) { base = paint[6]; f0 = vec3(0.035); rough = 0.55; }              // silicone
+      else if (vMat > 1.5 && vMat < 2.5) { f0 = paint[4]; rough = 0.30; matte = 0.0; }       // thin edge
+      else if (vMat > 0.5) { f0 = paint[3]; rough = 0.52; matte = 0.0; }                    // satin front and groove
       bool satin = vMat > 0.5 && vMat < 3.5;
 
       // Widen highlights where the surface curves faster than the pixels can show.
@@ -133,8 +211,7 @@
 
       if (vMat > 7.5 && !metal) light += led.rgb * led.a;
 
-      light = (light * (2.51 * light + 0.03)) / (light * (2.43 * light + 0.59) + 0.14);
-      gl_FragColor = vec4(pow(clamp(light, 0.0, 1.0), vec3(1.0 / 2.2)) * alpha, alpha);
+      gl_FragColor = vec4(film(light) * alpha, alpha);
     }`;
 
   const loads = {};
@@ -197,9 +274,20 @@
     gl.depthFunc(gl.LEQUAL);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const at = {};
-    ["turn", "place", "pivot", "view", "mirror", "alpha", "status", "taps", "held", "led"].forEach(
-      (name) => (at[name] = gl.getUniformLocation(program, name)),
-    );
+    [
+      "turn",
+      "place",
+      "pivot",
+      "view",
+      "mirror",
+      "alpha",
+      "status",
+      "taps",
+      "held",
+      "led",
+      "paint",
+      "glass",
+    ].forEach((name) => (at[name] = gl.getUniformLocation(program, name)));
 
     // Depth first, so faded parts never show their own insides or each other's.
     function drawParts(items) {
@@ -209,6 +297,18 @@
       gl.colorMask(true, true, true, true);
       gl.enable(gl.BLEND);
       items.forEach(([part, pose]) => drawPart(part, pose));
+    }
+    // The far walls first, then the near ones, over whatever is already there.
+    function drawGlass(part, pose, tint, amount) {
+      gl.uniform4f(at.glass, ...tint, amount);
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      [gl.FRONT, gl.BACK].forEach((hidden) => {
+        gl.cullFace(hidden);
+        drawPart(part, pose);
+      });
+      gl.depthMask(true);
+      gl.uniform4f(at.glass, 0, 0, 0, 0);
     }
     function drawPart(part, { turn, place, pivot, size = 1, mirror = 1, alpha = 1 }) {
       gl.bindBuffer(gl.ARRAY_BUFFER, part.points);
@@ -224,8 +324,8 @@
       gl.frontFace(mirror > 0 ? gl.CCW : gl.CW);
       gl.drawElements(gl.TRIANGLES, part.indices, gl.UNSIGNED_SHORT, 0);
     }
-    const [bud, base, lid] = parts;
-    return { at, bud, base, lid, drawParts };
+    const [bud, base, lid, fittings] = parts;
+    return { at, bud, base, lid, fittings, drawParts, drawGlass };
   }
 
   // Turn around the upright axis, then tilt towards the viewer, then lean sideways.
@@ -266,6 +366,15 @@
   };
 
   let count = 0;
+  let finish = "grey";
+  const painters = [];
+
+  // Every picture of the buds changes colour together.
+  app.paintBuds = (name) => {
+    if (name === finish || !FINISHES[name]) return;
+    finish = name;
+    painters.forEach((paint) => paint());
+  };
 
   /*
    * rest: where a bud settles, { x, z, yaw, pitch, lean, size } for the right one.
@@ -301,7 +410,10 @@
       ledG: 1,
       ledB: 0.05,
       led: 0,
+      paint: 1, // from the finish before this one to this one
     };
+    let from = FINISHES[finish];
+    let to = from;
     Object.values(buds).forEach((b) =>
       Object.assign(b, {
         ...b.home,
@@ -352,22 +464,25 @@
       gl.uniform4f(kit.at.status, now.r, now.g, now.b, now.glow);
       gl.uniform4f(kit.at.led, now.ledR, now.ledG, now.ledB, now.led * 0.75);
 
+      const blend = to.paint.flatMap((color, i) => mix3(from.paint[i], color, now.paint));
+      gl.uniform3fv(kit.at.paint, blend);
+      const clear = mix(from.glass ? 1 : 0, to.glass ? 1 : 0, now.paint);
+      let lidPose = null;
+
       if (kit.base && now.solid > 0.004) {
         gl.uniform2fv(kit.at.taps, [0, 0, 0, 0, 0, 0]);
         gl.uniform1f(kit.at.held, 0);
         const sink = [0, 0, -26 * near];
         const lid = multiply(camera, rotation(0, LID.open * now.lid * DEG, 0));
+        lidPose = {
+          turn: lid,
+          place: put([0, LID.hinge[1], sink[2]]),
+          pivot: LID.hinge,
+          alpha: now.solid,
+        };
         kit.drawParts([
           [kit.base, { turn: camera, place: put(sink), pivot: [0, 0, 0], alpha: now.solid }],
-          [
-            kit.lid,
-            {
-              turn: lid,
-              place: put([0, LID.hinge[1], sink[2]]),
-              pivot: LID.hinge,
-              alpha: now.solid,
-            },
-          ],
+          [clear > 0.004 ? kit.fittings : kit.lid, lidPose],
         ]);
       }
 
@@ -399,6 +514,14 @@
         };
         kit.drawParts([[kit.bud, pose]]);
       });
+
+      // Last, because the buds show through it.
+      if (lidPose && clear > 0.004) {
+        const tint = mix3(from.glass ?? to.glass, to.glass ?? from.glass, now.paint);
+        kit.drawGlass(kit.lid, lidPose, tint, clear);
+        if (clear < 0.996)
+          kit.drawParts([[kit.lid, { ...lidPose, alpha: now.solid * (1 - clear) }]]);
+      }
     }
 
     function redraw() {
@@ -425,6 +548,15 @@
     const move = (name, target, spring) => set(springTo, name, target, spring);
     const jump = (name, target) => set(jumpTo, name, target);
     jump("all", { ...now });
+    painters.push(() => {
+      from = {
+        paint: to.paint.map((color, i) => mix3(from.paint[i], color, now.paint)),
+        glass: now.paint > 0.5 ? to.glass : from.glass,
+      };
+      to = FINISHES[finish];
+      jump("all", { paint: 0 });
+      move("all", { paint: 1 }, { k: 60, c: 16 });
+    });
     ["left", "right"].forEach((side) => {
       const { x, z, yaw, pitch, lean, size, alpha, rise, spin, press, held } = buds[side];
       jump(side, { x, z, yaw, pitch, lean, size, alpha, rise, spin, press, held });

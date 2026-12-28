@@ -1,14 +1,21 @@
-"""Saves the equalizer and applies it to Windows audio through Equalizer APO."""
+"""Saves the equalizer, and applies it and the hearing profile through Equalizer APO."""
 
 import os
 
 import settings
 
 BANDS_HZ = (60, 230, 910, 3600, 7500, 14000)
-PRESETS = ("Balanced", "Bass Boost", "Serenade", "Clear Vocals", "Custom")
 FLAT = [0.0] * len(BANDS_HZ)
+PRESETS = {  # the same as EQ_PRESETS in state.js
+    "Balanced": FLAT,
+    "Bass Boost": [4.5, 3.0, 0.5, 0.0, 0.5, 1.0],
+    "Serenade": [-1.0, 1.0, 3.0, 3.5, 2.0, 0.5],
+    "Clear Vocals": [-2.0, -0.5, 2.5, 4.0, 2.5, 1.0],
+    "Custom": FLAT,  # until there is a curve of your own
+}
 MAX_GAIN = 6.0
 FILE = "eq_settings.json"
+HEARING_HZ = (250, 500, 1000, 2000, 4000, 8000)
 
 APO_DIR = r"C:\Program Files\EqualizerAPO\config"
 APO_CONFIG = os.path.join(APO_DIR, "config.txt")
@@ -16,7 +23,7 @@ APO_FILE = "realme_buds_eq.txt"
 APO_INCLUDE = f"Include: {APO_FILE}"
 
 
-def _clean_gains(gains) -> list[float] | None:
+def clean_gains(gains) -> list[float] | None:
     if not isinstance(gains, list) or len(gains) != len(BANDS_HZ):
         return None
     try:
@@ -25,11 +32,31 @@ def _clean_gains(gains) -> list[float] | None:
         return None
 
 
+def _curve(points: tuple, gains: list[float]) -> str:
+    pairs = zip(points, gains, strict=True)
+    return "GraphicEQ: " + "; ".join(f"{hz} {gain:.1f}" for hz, gain in pairs)
+
+
+def _hearing_lines(hearing: dict) -> list[str]:
+    """Each ear gets its own curve, only on the earbuds, and turned down so it can't distort."""
+    loudest = max(*hearing["left"], *hearing["right"])
+    return [
+        "Device: Buds; buds; realme",
+        f"Preamp: {-loudest:.1f} dB",
+        "Channel: L",
+        _curve(HEARING_HZ, hearing["left"]),
+        "Channel: R",
+        _curve(HEARING_HZ, hearing["right"]),
+        "Channel: all",
+        "Device: all",
+    ]
+
+
 class EqualizerBackend:
     def load_settings(self) -> dict:
         saved = settings.load(FILE)
-        preset, gains = saved.get("preset"), _clean_gains(saved.get("gains"))
-        custom = _clean_gains(saved.get("custom_gains"))
+        preset, gains = saved.get("preset"), clean_gains(saved.get("gains"))
+        custom = clean_gains(saved.get("custom_gains"))
         if preset not in PRESETS or gains is None:
             return {"preset": "Balanced", "gains": list(FLAT), "custom_gains": custom}
         if custom is None and preset == "Custom":
@@ -39,14 +66,16 @@ class EqualizerBackend:
     def save_settings(self, preset: str, gains: list[float], custom_gains: list[float] | None):
         settings.save(FILE, {"preset": preset, "gains": gains, "custom_gains": custom_gains})
 
-    def apply_gains(self, gains: list[float]) -> str:
-        """Hands the curve to Equalizer APO. Returns the result as shown in the app."""
+    def apply(self, gains: list[float], hearing: dict | None = None) -> str:
+        """Hands the sound to Equalizer APO. Returns the result as shown in the app."""
         if not os.path.exists(APO_CONFIG):
             return "Equalizer APO not detected"
-        points = "; ".join(f"{hz} {gain:.1f}" for hz, gain in zip(BANDS_HZ, gains, strict=True))
+        lines = ["# Written by Earshot", _curve(BANDS_HZ, gains)]
+        if hearing:
+            lines += _hearing_lines(hearing)
         try:
             with open(os.path.join(APO_DIR, APO_FILE), "w", encoding="utf-8") as f:
-                f.write(f"# Written by Earshot\nGraphicEQ: {points}\n")
+                f.write("\n".join(lines) + "\n")
             with open(APO_CONFIG, encoding="utf-8", errors="ignore") as f:
                 config = f.read()
             if APO_INCLUDE not in config:

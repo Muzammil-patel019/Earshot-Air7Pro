@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A low battery level around an icon. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape
+            android:innerRadiusRatio="2.35"
+            android:shape="ring"
+            android:thicknessRatio="13"
+            android:useLevel="false">
+            <solid android:color="@color/widget_track" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <rotate android:fromDegrees="-90" android:toDegrees="-90">
+            <shape
+                android:innerRadiusRatio="2.35"
+                android:shape="ring"
+                android:thicknessRatio="13"
+                android:useLevel="true">
+                <solid android:color="@color/widget_low" />
+            </shape>
+        </rotate>
+    </item>
+</layer-list>

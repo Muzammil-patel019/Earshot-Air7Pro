@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Earshot</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <button id="btn-back" class="icon-btn" aria-label="Back" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+        </button>
+        <div class="topbar-text">
+          <h1 id="topbar-title" class="topbar-title">realme Buds Air 7</h1>
+          <div id="topbar-status" class="topbar-status">
+            <span id="topbar-dot" class="status-dot"></span>
+            <span id="topbar-status-text">Not connected</span>
+          </div>
+        </div>
+        <button id="btn-reconnect" class="btn btn-quiet" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4.500h-4.500" /></svg>
+          Reconnect
+        </button>
+        <button id="btn-rename" class="btn btn-quiet">Rename</button>
+        <button class="nav-item nav-settings" data-page="app_settings" aria-label="Settings">
+          <svg class="duo" viewBox="0 0 24 24" aria-hidden="true">
+            <g class="a">
+              <rect x="10.3" y="2.8" width="3.4" height="18.4" rx="1.7" />
+              <rect x="10.3" y="2.8" width="3.4" height="18.4" rx="1.7" transform="rotate(45 12 12)" />
+              <rect x="10.3" y="2.8" width="3.4" height="18.4" rx="1.7" transform="rotate(90 12 12)" />
+              <rect x="10.3" y="2.8" width="3.4" height="18.4" rx="1.7" transform="rotate(135 12 12)" />
+              <circle cx="12" cy="12" r="6.5" />
+            </g>
+            <circle class="b" cx="12" cy="12" r="2.9" />
+          </svg>
+        </button>
+      </header>
+
+      <main id="page-stage" class="page-stage">
+        <section id="page-home" class="page is-active" data-title="">
+          <div class="stack">
+            <div class="panel home-panel rise" style="--i: 1">
+              <div id="home-glow" class="glow" aria-hidden="true"><b></b><b></b><b></b></div>
+              <div class="home-top">
+                <div class="rise" style="--i: 0">
+                  <div id="home-avg-val" class="hero-num"></div>
+                  <div id="home-avg-sub" class="hero-sub"></div>
+                  <button id="home-fix" class="btn btn-solid home-fix" hidden></button>
+                </div>
+                <div id="home-stage" class="stage" aria-hidden="true">
+                  <i class="orb orb-l"></i><i class="orb orb-r"></i>
+                  <canvas id="home-buds" class="buds-3d"></canvas>
+                  <!-- Shown only if this phone can't draw 3D -->
+                  <img class="bud bud-l" src="bud_left.png" loading="lazy" alt="" /><img class="bud bud-r" src="bud_right.png" loading="lazy" alt="" />
+                </div>
+              </div>
+              <div id="home-lanes" class="lanes">
+                <div class="scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+                <div class="lane" id="lane-left">
+                  <span class="lane-name">Left</span>
+                  <div id="meter-left" class="ticks" aria-hidden="true"></div>
+                  <div class="lane-read">
+                    <span id="batt-left-val" class="lane-val">Not available</span>
+                    <span id="batt-left-est" class="lane-note"></span>
+                  </div>
+                </div>
+                <div class="lane" id="lane-right">
+                  <span class="lane-name">Right</span>
+                  <div id="meter-right" class="ticks" aria-hidden="true"></div>
+                  <div class="lane-read">
+                    <span id="batt-right-val" class="lane-val">Not available</span>
+                    <span id="batt-right-est" class="lane-note"></span>
+                  </div>
+                </div>
+                <div class="lane" id="lane-case">
+                  <span class="lane-name">Case</span>
+                  <div id="meter-case" class="ticks" aria-hidden="true"></div>
+                  <div class="lane-read">
+                    <span id="batt-case-val" class="lane-val">Not available</span>
+                    <span id="batt-case-est" class="lane-note"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tray rise" style="--i: 3">
+              <div class="tray-cell">
+                <span class="tray-label">Time left</span>
+                <span id="home-avg-est" class="tray-val">Not available</span>
+              </div>
+              <button class="tray-cell" data-goto="noise_control">
+                <span class="tray-label">Noise mode</span>
+                <span id="home-anc-val" class="tray-val">Off</span>
+              </button>
+              <button class="tray-cell" data-goto="equalizer">
+                <span class="tray-label">Equalizer</span>
+                <span id="home-eq-val" class="tray-val">Balanced</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-listening" class="page" data-title="Stats">
+          <div class="stack">
+            <div class="panel listen-panel rise" style="--i: 0">
+              <div class="listen-head">
+                <div class="hero">
+                  <div id="listen-time" class="hero-word num">0m</div>
+                  <div id="listen-day" class="hero-sub">Today</div>
+                </div>
+                <div class="segmented segmented-2" id="listen-segmented" role="tablist" aria-label="Days shown">
+                  <div id="listen-thumb" class="segmented-thumb"></div>
+                  <button class="segmented-btn active" data-days="7" role="tab" aria-selected="true">Week</button>
+                  <button class="segmented-btn" data-days="30" role="tab" aria-selected="false">Month</button>
+                </div>
+              </div>
+              <div
+                id="listen-chart"
+                class="listen-chart"
+                tabindex="0"
+                role="slider"
+                aria-label="Time in your ears per day"
+                aria-valuemin="1"
+                aria-valuemax="7"
+                aria-valuenow="7"
+              >
+                <div class="listen-line"><span id="listen-top"></span></div>
+                <div class="listen-line is-half"><span id="listen-half"></span></div>
+                <div id="listen-bars" class="listen-bars"></div>
+              </div>
+              <div class="listen-legend">
+                <span><i class="is-sound"></i>With sound <b id="listen-sound" class="num"></b></span>
+                <span><i></i>No sound <b id="listen-quiet" class="num"></b></span>
+              </div>
+              <div class="segmented" id="device-segmented" role="tablist" aria-label="Device" hidden>
+                <div id="device-thumb" class="segmented-thumb"></div>
+                <button class="segmented-btn" data-device="all" role="tab" aria-selected="true">All</button>
+                <button class="segmented-btn" data-device="own" role="tab" aria-selected="false">This phone</button>
+                <button class="segmented-btn" data-device="others" role="tab" aria-selected="false">PC</button>
+              </div>
+            </div>
+            <div class="tray rise" style="--i: 1">
+              <div class="tray-cell">
+                <span class="tray-label">Average a day</span>
+                <span id="listen-average" class="tray-val"></span>
+              </div>
+              <div class="tray-cell">
+                <span class="tray-label">Total</span>
+                <span id="listen-total" class="tray-val"></span>
+              </div>
+              <div class="tray-cell">
+                <span class="tray-label">Longest day</span>
+                <span id="listen-best" class="tray-val"></span>
+              </div>
+            </div>
+            <div class="listen-group rise" style="--i: 2">
+              <h2 class="row-title">How you listened</h2>
+              <div id="listen-kinds"></div>
+            </div>
+            <div class="listen-group rise" style="--i: 3">
+              <h2 class="row-title">Battery life</h2>
+              <div id="listen-battery"></div>
+              <div id="listen-battery-note" class="row-hint"></div>
+            </div>
+            <p id="listen-note" class="footnote rise" style="--i: 4" hidden></p>
+          </div>
+        </section>
+
+        <section id="page-noise_control" class="page" data-title="Sound control">
+          <div class="stack">
+            <div id="sec-anc" class="panel rise" style="--i: 1">
+              <div id="nc-noise" class="noise" aria-hidden="true">
+                <div class="noise-ticks"></div>
+                <canvas></canvas>
+              </div>
+              <div class="hero rise" style="--i: 0">
+                <div id="nc-strength-big" class="hero-word">Off</div>
+                <div id="nc-strength-sub" class="hero-sub"></div>
+              </div>
+              <div class="segmented" id="nc-segmented" role="tablist" aria-label="Noise control mode">
+                <div id="nc-thumb" class="segmented-thumb"></div>
+                <button class="segmented-btn" data-nc-group="cancelling" role="tab" aria-selected="false">Cancelling</button>
+                <button class="segmented-btn" data-nc-group="transparency" role="tab" aria-selected="false">Transparency</button>
+                <button class="segmented-btn" data-nc-group="off" role="tab" aria-selected="false">Off</button>
+              </div>
+
+              <div id="nc-strength-wrap" class="strength">
+                <div class="strength-head">
+                  <span class="row-title">Cancelling strength</span>
+                  <label class="inline-switch"
+                    ><span>Smart</span><button id="sw-smart" class="pill-switch" role="switch" aria-checked="false" aria-label="Smart strength"></button
+                  ></label>
+                </div>
+                <div
+                  id="nc-strength-meter"
+                  class="ruler ruler-x"
+                  tabindex="0"
+                  role="slider"
+                  aria-label="Cancelling strength"
+                  aria-valuemin="0"
+                  aria-valuemax="2"
+                  aria-valuenow="2"
+                ></div>
+                <div class="stops">
+                  <button class="stepper-lvl" data-anc-level="ANC_MILD">Mild</button>
+                  <button class="stepper-lvl" data-anc-level="ANC_MODERATE">Moderate</button>
+                  <button class="stepper-lvl" data-anc-level="ANC_MAX">Max</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="rows rise" style="--i: 3">
+              <div class="row" id="row-wind" hidden>
+                <div class="row-text">
+                  <div class="row-title">Wind noise reduction</div>
+                  <div class="row-hint">Softens wind blowing past the microphones</div>
+                </div>
+                <button id="sw-wind" class="pill-switch" role="switch" aria-checked="false" aria-label="Wind noise reduction"></button>
+              </div>
+              <div class="row" id="row-voice" hidden>
+                <div class="row-text">
+                  <div class="row-title">Voice enhancement</div>
+                  <div class="row-hint">Makes voices clearer</div>
+                </div>
+                <button id="sw-voice" class="pill-switch" role="switch" aria-checked="false" aria-label="Voice enhancement"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Volume enhancer</div>
+                  <div class="row-hint">Raises the maximum volume</div>
+                </div>
+                <button id="sw-vol-enhancer" class="pill-switch" role="switch" aria-checked="false" aria-label="Volume enhancer"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Surround sound</div>
+                  <div class="row-hint">Wider sound, as if it were around you</div>
+                </div>
+                <button id="sw-spatial" class="pill-switch" role="switch" aria-checked="false" aria-label="Surround sound"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Game mode</div>
+                  <div class="row-hint">Less delay between picture and sound</div>
+                </div>
+                <button id="sw-game-mode" class="pill-switch" role="switch" aria-checked="false" aria-label="Game mode"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">High-definition audio</div>
+                  <div class="row-hint">A higher-quality Bluetooth codec, when supported</div>
+                </div>
+                <button id="sw-hi-res" class="pill-switch" role="switch" aria-checked="false" aria-label="High-definition audio"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-equalizer" class="page" data-title="Equalizer">
+          <div class="stack">
+            <div class="panel rise" style="--i: 1">
+              <div class="hero hero-split rise" style="--i: 0">
+                <div>
+                  <div id="eq-name" class="hero-word hero-name">Balanced</div>
+                  <div id="eq-live-summary" class="hero-sub">Flat: no changes</div>
+                </div>
+                <button id="btn-eq-reset" class="btn btn-quiet">Reset flat</button>
+              </div>
+              <div id="eq-presets" class="pills" role="group" aria-label="Presets"></div>
+              <div class="eq-board">
+                <svg id="eq-curve" class="eq-curve" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="eq-fade" x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0" />
+                      <stop offset="1" />
+                    </linearGradient>
+                  </defs>
+                  <path class="eq-zero" />
+                  <path class="eq-area" />
+                  <path class="eq-line" />
+                </svg>
+                <div id="eq-bands" class="eq-bands"></div>
+              </div>
+            </div>
+            <div class="rows rise" style="--i: 2">
+              <div class="row" id="row-eq-buds" hidden>
+                <div class="row-text">
+                  <div class="row-title">Keep it on your buds</div>
+                  <div class="row-hint">The same sound on every device they connect to, even without Earshot</div>
+                </div>
+                <button id="sw-eq-buds" class="pill-switch" role="switch" aria-checked="false" aria-label="Keep it on your buds"></button>
+              </div>
+              <div class="row" id="row-hearing">
+                <div class="row-text">
+                  <div class="row-title">Hearing profile</div>
+                  <div id="hearing-hint" class="row-hint"></div>
+                </div>
+                <div class="row-buttons">
+                  <button id="btn-hearing" class="btn">Take the test</button>
+                  <button id="sw-hearing" class="pill-switch" role="switch" aria-checked="false" aria-label="Hearing profile" hidden></button>
+                </div>
+              </div>
+            </div>
+            <div id="eq-status" class="footnote rise" style="--i: 3"></div>
+          </div>
+        </section>
+
+        <section id="page-device_controls" class="page" data-title="Device controls">
+          <div class="stack">
+            <div class="panel taps rise" style="--i: 1">
+              <div class="bud-pair rise" style="--i: 0" aria-hidden="true">
+                <canvas id="controls-buds" class="buds-3d"></canvas>
+                <img src="bud_left.png" loading="lazy" alt="" /><img src="bud_right.png" loading="lazy" alt="" />
+              </div>
+              <div class="segmented segmented-2" id="side-segmented" role="tablist" aria-label="Earbud">
+                <div id="side-thumb" class="segmented-thumb"></div>
+                <button class="segmented-btn" data-side="left" role="tab" aria-selected="false">Left</button>
+                <button class="segmented-btn" data-side="right" role="tab" aria-selected="false">Right</button>
+              </div>
+              <div class="bud-col" data-side="left">
+                <div class="tap-row" data-gesture-side="left" data-gesture-key="double">
+                  <span class="tap-name">Double-tap</span>
+                  <div id="select-left-double"></div>
+                </div>
+                <div class="tap-row" data-gesture-side="left" data-gesture-key="triple">
+                  <span class="tap-name">Triple-tap</span>
+                  <div id="select-left-triple"></div>
+                </div>
+                <div class="tap-row" data-gesture-side="left" data-gesture-key="hold">
+                  <span class="tap-name">Touch and hold</span>
+                  <div id="select-left-hold"></div>
+                </div>
+              </div>
+              <div class="bud-col" data-side="right">
+                <div class="tap-row" data-gesture-side="right" data-gesture-key="double">
+                  <span class="tap-name">Double-tap</span>
+                  <div id="select-right-double"></div>
+                </div>
+                <div class="tap-row" data-gesture-side="right" data-gesture-key="triple">
+                  <span class="tap-name">Triple-tap</span>
+                  <div id="select-right-triple"></div>
+                </div>
+                <div class="tap-row" data-gesture-side="right" data-gesture-key="hold">
+                  <span class="tap-name">Touch and hold</span>
+                  <div id="select-right-hold"></div>
+                </div>
+              </div>
+            </div>
+            <div class="footnote rise" style="--i: 2">These are read from your buds, and every change is confirmed with them.</div>
+            <div class="rows rise" style="--i: 3">
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Touch lock</div>
+                  <div class="row-hint">Ignores taps on both earbuds. Your gestures come back when you turn it off</div>
+                </div>
+                <button id="sw-touch-lock" class="pill-switch" role="switch" aria-checked="false" aria-label="Touch lock"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Auto play and pause</div>
+                  <div class="row-hint">Pauses when you take an earbud out</div>
+                </div>
+                <button id="sw-in-ear" class="pill-switch on" role="switch" aria-checked="true" aria-label="Auto play and pause"></button>
+              </div>
+              <div class="row" id="row-auto-answer" hidden>
+                <div class="row-text">
+                  <div class="row-title">Auto answer</div>
+                  <div class="row-hint">Picks up calls by itself while you're wearing your buds</div>
+                </div>
+                <button id="sw-auto-answer" class="pill-switch" role="switch" aria-checked="false" aria-label="Auto answer"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-app_settings" class="page" data-title="Settings">
+          <div class="stack">
+            <div id="row-crash" class="rows rise" style="--i: 0" hidden>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Earshot stopped unexpectedly</div>
+                  <div class="row-hint">Copy the report to send it to someone who can fix it</div>
+                </div>
+                <div class="row-buttons">
+                  <button id="btn-crash-hide" class="btn btn-quiet">Hide</button>
+                  <button id="btn-crash-copy" class="btn">Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="row-update" class="rows rise" style="--i: 0" hidden>
+              <div class="row">
+                <div class="row-text">
+                  <div id="update-title" class="row-title"></div>
+                  <div class="row-hint">Your settings and Stats stay as they are</div>
+                </div>
+                <button id="btn-update" class="btn btn-solid"></button>
+              </div>
+            </div>
+
+            <h2 class="group-title rise" style="--i: 0">Earbuds</h2>
+            <div class="rows rise" style="--i: 0">
+              <button class="row" data-goto="color">
+                <span class="row-text">
+                  <span class="row-title">Colour</span>
+                  <span id="settings-color" class="row-hint"></span>
+                </span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+              <button class="row" data-goto="last_seen">
+                <span class="row-text">
+                  <span class="row-title">Find my buds</span>
+                  <span id="settings-seen" class="row-hint"></span>
+                </span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+              <button class="row" data-goto="connections">
+                <span class="row-text">
+                  <span class="row-title">Connections</span>
+                  <span id="settings-connections" class="row-hint"></span>
+                </span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Stay connected</div>
+                  <div class="row-hint">Shows battery and noise control in a notification while your buds are connected</div>
+                </div>
+                <button id="sw-background" class="pill-switch on" role="switch" aria-checked="true" aria-label="Stay connected"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Quick settings tile</div>
+                  <div class="row-hint">Switch noise control by swiping down</div>
+                </div>
+                <button id="btn-add-tile" class="btn">Add</button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Home screen widget</div>
+                  <div class="row-hint">Battery and noise control without opening the app</div>
+                </div>
+                <button id="btn-add-widget" class="btn">Add</button>
+              </div>
+            </div>
+
+            <h2 class="group-title rise" style="--i: 1">Alerts</h2>
+            <div class="rows rise" style="--i: 1">
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Low battery</div>
+                  <div class="row-hint">At 20% and again at 10%</div>
+                </div>
+                <button id="sw-low-alert" class="pill-switch on" role="switch" aria-checked="true" aria-label="Low battery"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Left behind</div>
+                  <div class="row-hint">When your buds disconnect while out of the case</div>
+                </div>
+                <button id="sw-away-alert" class="pill-switch" role="switch" aria-checked="false" aria-label="Left behind"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Charge reminder</div>
+                  <div class="row-hint">In the evening, only when your buds and case won't last tomorrow</div>
+                </div>
+                <button id="sw-reminder" class="pill-switch on" role="switch" aria-checked="true" aria-label="Charge reminder"></button>
+              </div>
+              <div id="reminder-options" class="reminder-options">
+                <div class="segmented" id="reminder-segmented" role="tablist" aria-label="Reminder time">
+                  <div id="reminder-thumb" class="segmented-thumb"></div>
+                  <button class="segmented-btn" data-hour="20" role="tab" aria-selected="false">8 pm</button>
+                  <button class="segmented-btn" data-hour="21" role="tab" aria-selected="false">9 pm</button>
+                  <button class="segmented-btn" data-hour="22" role="tab" aria-selected="false">10 pm</button>
+                </div>
+              </div>
+            </div>
+
+            <h2 class="group-title rise" style="--i: 2">Other devices</h2>
+            <div class="rows rise" style="--i: 2">
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Sync with your PC</div>
+                  <div id="sync-hint" class="row-hint"></div>
+                </div>
+                <button id="btn-sync-stop" class="btn" hidden></button>
+              </div>
+              <div id="sync-scan" class="row row-scan">
+                <button id="btn-scan" class="btn btn-solid">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M4 8.500V6a2 2 0 0 1 2-2h2.500M15.500 4H18a2 2 0 0 1 2 2v2.500M20 15.500V18a2 2 0 0 1-2 2h-2.500M8.500 20H6a2 2 0 0 1-2-2v-2.500M4 12h16"
+                    />
+                  </svg>
+                  Scan QR code
+                </button>
+              </div>
+              <div id="sync-enter" class="row row-share">
+                <input
+                  id="sync-input"
+                  class="input mono"
+                  type="text"
+                  maxlength="40"
+                  placeholder="Or type the code"
+                  aria-label="Code from your PC"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                />
+                <button id="btn-sync" class="btn">Pair</button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Your setup code</div>
+                  <div class="row-hint">Brings your buds' name, colour and equalizer to Earshot on another device</div>
+                  <div id="share-code" class="share-code mono"></div>
+                </div>
+                <button id="btn-share-copy" class="btn">Copy</button>
+              </div>
+              <div class="row row-share">
+                <input
+                  id="share-input"
+                  class="input mono"
+                  type="text"
+                  maxlength="200"
+                  placeholder="Enter a code"
+                  aria-label="Setup code from another device"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                />
+                <button id="btn-share-use" class="btn">Use code</button>
+              </div>
+            </div>
+
+            <h2 class="group-title rise" style="--i: 2">App</h2>
+            <div class="rows rise" style="--i: 2">
+              <div class="row row-stacked">
+                <div class="row-text">
+                  <div class="row-title">Theme</div>
+                  <div class="row-hint" id="settings-theme-val"></div>
+                </div>
+                <div class="segmented" id="theme-segmented" role="tablist" aria-label="Theme">
+                  <div id="theme-thumb" class="segmented-thumb"></div>
+                  <button class="segmented-btn" data-theme-mode="auto" role="tab" aria-selected="false">Auto</button>
+                  <button class="segmented-btn" data-theme-mode="dark" role="tab" aria-selected="false">Dark</button>
+                  <button class="segmented-btn" data-theme-mode="light" role="tab" aria-selected="false">Light</button>
+                </div>
+              </div>
+              <button class="row" data-goto="about">
+                <span class="row-title">About Earshot</span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-last_seen" class="page" data-title="Find my buds">
+          <div class="stack">
+            <div class="panel rise" style="--i: 0">
+              <div id="seen-word" class="hero-word"></div>
+              <div id="seen-sub" class="hero-sub"></div>
+              <button id="btn-seen-map" class="btn btn-solid seen-map" hidden>Open in Maps</button>
+            </div>
+            <div class="rows rise" style="--i: 1">
+              <div class="row" id="row-ring" hidden>
+                <div class="row-text">
+                  <div class="row-title">Play a sound</div>
+                  <div class="row-hint">Loud, on both. It works while they are connected and out of the case</div>
+                </div>
+                <button id="btn-ring" class="btn">Play sound</button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Remember the place</div>
+                  <div class="row-hint">Saves where this phone is when your buds disconnect</div>
+                </div>
+                <button id="sw-last-seen" class="pill-switch" role="switch" aria-checked="false" aria-label="Remember the place"></button>
+              </div>
+              <div class="row" id="row-seen-allow" hidden>
+                <div class="row-text">
+                  <div id="seen-allow-title" class="row-title"></div>
+                  <div id="seen-allow-hint" class="row-hint"></div>
+                </div>
+                <button id="btn-seen-allow" class="btn">Allow</button>
+              </div>
+            </div>
+            <p class="footnote rise" style="--i: 2">The place stays on this phone. It shows where you were when they disconnected, not where they are now.</p>
+          </div>
+        </section>
+
+        <section id="page-color" class="page" data-title="Colour">
+          <div class="stack">
+            <div id="color-panel" class="panel color-panel rise" style="--i: 0">
+              <div class="color-stage" aria-hidden="true"><canvas id="color-buds" class="buds-3d"></canvas></div>
+              <div class="color-side">
+                <div id="color-name" class="color-name"></div>
+                <div id="color-hint" class="row-hint"></div>
+                <div id="color-options" class="color-options" role="radiogroup" aria-label="Colour of your earbuds">
+                  <label class="color-option">
+                    <input type="radio" name="bud-color" value="grey" />
+                    <span class="color-chip is-grey"></span>
+                    <span>Slate Grey</span>
+                  </label>
+                  <label class="color-option">
+                    <input type="radio" name="bud-color" value="gold" />
+                    <span class="color-chip is-gold"></span>
+                    <span>Ivory Gold</span>
+                  </label>
+                  <label class="color-option">
+                    <input type="radio" name="bud-color" value="purple" />
+                    <span class="color-chip is-purple"></span>
+                    <span>Lavender Purple</span>
+                  </label>
+                  <label class="color-option">
+                    <input type="radio" name="bud-color" value="green" />
+                    <span class="color-chip is-green"></span>
+                    <span>Moss Green</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-connections" class="page" data-title="Connections">
+          <div class="stack">
+            <div class="panel map-panel rise" style="--i: 0">
+              <div id="conn-map" class="conn-map" aria-hidden="true"></div>
+              <div id="conn-count" class="map-caption"></div>
+            </div>
+            <div class="rows rise" style="--i: 2">
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Connect to two devices at once</div>
+                  <div class="row-hint">Switch between them without pairing again</div>
+                </div>
+                <button id="sw-dual" class="pill-switch on" role="switch" aria-checked="true" aria-label="Connect to two devices at once"></button>
+              </div>
+              <div id="connections-list"></div>
+              <button id="btn-known" class="row row-known" aria-expanded="false" aria-controls="known-list" hidden>
+                <span id="known-title" class="row-title"></span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <div id="known-list" hidden></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-about" class="page" data-title="About">
+          <div class="stack">
+            <div class="hero hero-open rise" style="--i: 0">
+              <img class="brand" src="icon.webp" alt="" />
+              <div class="hero-word">Earshot</div>
+              <div class="hero-sub">For realme Buds Air 7 on Android</div>
+            </div>
+            <div class="rows rise" style="--i: 1">
+              <div class="row">
+                <div class="row-text">
+                  <div class="row-title">Version <span id="about-version" class="num"></span></div>
+                  <div id="update-hint" class="row-hint"></div>
+                </div>
+                <button id="btn-update-check" class="btn">Check now</button>
+              </div>
+              <div class="row"><span class="row-title">Earbud firmware</span><span id="details-firmware" class="row-val num muted">Not available</span></div>
+              <div class="row"><span class="row-title">Case firmware</span><span id="details-case-firmware" class="row-val num muted">Not available</span></div>
+              <div class="row"><span class="row-title">Protocol</span><span class="row-val mono">OPOv1 RFCOMM</span></div>
+              <button id="btn-welcome" class="row">
+                <span class="row-title">Show the introduction again</span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+              <button id="btn-website" class="row">
+                <span class="row-text">
+                  <span class="row-title">Source code</span>
+                  <span class="row-hint">github.com/samiifound/Earshot</span>
+                </span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            </div>
+            <p class="footnote rise" style="--i: 2">Unofficial, and not affiliated with realme.</p>
+          </div>
+        </section>
+      </main>
+
+      <nav class="bar" aria-label="Main navigation">
+        <button class="nav-item nav-home active" data-page="home" aria-label="Home" aria-current="page">
+          <svg class="duo" viewBox="0 0 24 24" aria-hidden="true">
+            <path class="a" d="M5.5 11.5v6.7c0 1 .8 1.8 1.8 1.8h9.4c1 0 1.8-.8 1.8-1.8v-6.7L12 6.2Z" />
+            <path class="b-line" d="M3.5 11 12 4l8.5 7" />
+          </svg>
+        </button>
+        <div class="nav-pill">
+          <i id="nav-glide" class="nav-glide"></i>
+          <button class="nav-item" data-page="listening" aria-label="Stats">
+            <svg class="duo" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="a-line" d="M4.5 14.5v-2a7.5 7.5 0 0 1 15 0v2" />
+              <rect class="b" x="3" y="13" width="4.6" height="7.5" rx="2.2" />
+              <rect class="b" x="16.4" y="13" width="4.6" height="7.5" rx="2.2" />
+            </svg>
+          </button>
+          <button class="nav-item" data-page="noise_control" aria-label="Sound">
+            <svg class="duo" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="a-line" d="M7 17.7a8 8 0 1 1 10 0" />
+              <path class="a-line" d="M9.3 14.6a4.2 4.2 0 1 1 5.4 0" />
+              <circle class="b" cx="12" cy="11.5" r="1.9" />
+              <path class="b" d="M12 15.3c1.5 0 2.4 1 2.2 2.3l-.4 2c-.2 1-.9 1.5-1.8 1.5s-1.6-.5-1.8-1.5l-.4-2c-.2-1.3.7-2.3 2.2-2.3Z" />
+            </svg>
+          </button>
+          <button class="nav-item" data-page="equalizer" aria-label="Equalizer">
+            <svg class="duo" viewBox="0 0 24 24" aria-hidden="true">
+              <rect class="a" x="4" y="4" width="3" height="16" rx="1.5" />
+              <rect class="a" x="10.5" y="4" width="3" height="16" rx="1.5" />
+              <rect class="a" x="17" y="4" width="3" height="16" rx="1.5" />
+              <rect class="b" x="3" y="12.5" width="5" height="3" rx="1.5" />
+              <rect class="b" x="9.5" y="7" width="5" height="3" rx="1.5" />
+              <rect class="b" x="16" y="10.5" width="5" height="3" rx="1.5" />
+            </svg>
+          </button>
+          <button class="nav-item" data-page="device_controls" aria-label="Controls">
+            <svg class="duo" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="a" d="M8 3.5a4.5 4.5 0 0 0-4.5 4.5c0 2 1.3 3.6 3 4.2V18a2.5 2.5 0 0 0 5 0V7a3.5 3.5 0 0 0-3.5-3.5Z" />
+              <circle class="b" cx="16.5" cy="9" r="2" />
+              <path class="b-line" d="M13.7 4.8a5.3 5.3 0 0 1 7 5.7" />
+            </svg>
+          </button>
+        </div>
+      </nav>
+      <div id="nav-name" class="nav-name" aria-hidden="true"></div>
+    </div>
+
+    <div id="select-portal"></div>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <div id="hearing-modal" class="modal-backdrop">
+      <div class="modal-card hearing-card panel" role="dialog" aria-label="Hearing test">
+        <h2 id="hearing-title" class="modal-title"></h2>
+        <p id="hearing-text" class="modal-text"></p>
+        <div id="hearing-level" class="hearing-level">
+          <div id="hearing-ruler" class="ruler ruler-x" tabindex="0" role="slider" aria-label="Loudness of the tone" aria-valuemin="0"></div>
+          <div class="hearing-ends"><span>Quieter</span><span>Louder</span></div>
+        </div>
+        <div id="hearing-result" class="hearing-result"></div>
+        <div class="modal-actions">
+          <button id="hearing-back" class="btn btn-quiet"></button>
+          <button id="hearing-next" class="btn btn-solid"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="scan-modal" class="scanner" role="dialog" aria-label="Scan the code on your PC">
+      <video id="scan-video" playsinline muted disablepictureinpicture></video>
+      <div class="scan-frame" aria-hidden="true"></div>
+      <p id="scan-text" class="scan-text">On your PC, open App settings and select Pair a phone. Then point here at the QR code.</p>
+      <button id="scan-cancel" class="btn">Cancel</button>
+    </div>
+
+    <div id="welcome-modal" class="modal-backdrop">
+      <div class="modal-card welcome-card panel" role="dialog" aria-labelledby="welcome-title">
+        <canvas id="welcome-buds" class="buds-3d" aria-hidden="true"></canvas>
+        <h2 id="welcome-title" class="modal-title"></h2>
+        <p id="welcome-text" class="modal-text"></p>
+        <div id="welcome-list" class="welcome-list"></div>
+        <div id="welcome-yours" class="welcome-yours">
+          <input id="welcome-name" class="input" type="text" maxlength="32" aria-label="Name of your buds" autocomplete="off" />
+        </div>
+        <button id="welcome-extra" class="btn welcome-extra"></button>
+        <div class="modal-actions">
+          <div id="welcome-dots" class="welcome-dots" aria-hidden="true"></div>
+          <button id="welcome-skip" class="btn btn-quiet">Skip</button>
+          <button id="welcome-next" class="btn btn-solid"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="rename-modal" class="modal-backdrop">
+      <div class="modal-card panel" role="dialog" aria-label="Edit device name">
+        <h2 class="modal-title">Name your earbuds</h2>
+        <input id="rename-input" class="input" type="text" maxlength="32" aria-label="Device name" />
+        <div class="modal-actions">
+          <button id="rename-cancel" class="btn btn-quiet">Cancel</button>
+          <button id="rename-save" class="btn btn-solid">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="js/state.js"></script>
+    <script src="js/motion.js"></script>
+    <script src="js/buds3d.js"></script>
+    <script src="js/color.js"></script>
+    <script src="js/noise.js"></script>
+    <script src="js/nav.js"></script>
+    <script src="js/select.js"></script>
+    <script src="js/eq.js"></script>
+    <script src="js/hearing.js"></script>
+    <script src="js/listening.js"></script>
+    <script src="js/share.js"></script>
+    <script src="js/update.js"></script>
+    <script src="js/jsqr.min.js"></script>
+    <script src="js/scan.js"></script>
+    <script src="js/sync.js"></script>
+    <script src="js/welcome.js"></script>
+    <script src="js/lastseen.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>

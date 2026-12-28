@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Earshot</string>
+    <string name="version">3.0.0</string>
+    <string name="website">https://github.com/samiifound/Earshot</string>
+    <string name="buds_name">realme Buds Air 7</string>
+
+    <string name="channel_status">Earbuds connected</string>
+    <string name="channel_alerts">Low battery, charging and lost connection</string>
+
+    <string name="status_connected">Connected</string>
+    <string name="status_disconnected">Not connected</string>
+    <string name="status_left">Left %1$d%%</string>
+    <string name="status_right">Right %1$d%%</string>
+    <string name="status_case">Case %1$d%%</string>
+
+    <string name="low_title">%1$s: %2$d%% left</string>
+    <string name="low_text">Put them in the case to charge.</string>
+    <string name="low_text_time">About %1$d minutes of listening left.</string>
+    <string name="away_title">%1$s disconnected</string>
+    <string name="away_text">At %1$s, while out of the case. Do you have them with you?</string>
+
+    <string name="charge_case_title">Charge your case tonight</string>
+    <string name="charge_buds_title">Put your buds in the case tonight</string>
+    <string name="charge_both">Case at %1$d%%, buds at %2$d%%. That\'s about %3$s of sound.</string>
+    <string name="charge_buds">They are at %1$d%%. That\'s about %2$s of sound.</string>
+    <string name="charge_usual">You usually listen for %1$s a day.</string>
+
+    <string name="tile">Noise control</string>
+    <string name="mode_cancelling">Cancelling</string>
+    <string name="mode_transparency">Transparency</string>
+    <string name="mode_off">Off</string>
+    <string name="mode_mild">Cancelling, Mild</string>
+    <string name="mode_moderate">Cancelling, Moderate</string>
+    <string name="mode_max">Cancelling, Max</string>
+    <string name="mode_smart">Cancelling, Smart</string>
+    <string name="mode_noise_off">Noise control off</string>
+
+    <string name="mode_normal">Normal</string>
+    <string name="widget_description">Battery of each bud and the case, and noise control</string>
+    <string name="widget_left">Left</string>
+    <string name="widget_right">Right</string>
+    <string name="widget_case">Case</string>
+    <string name="widget_level">%1$d%%</string>
+    <string name="widget_unknown">\u2013</string>
+    <string name="widget_choose">Switch to %1$s</string>
+    <string name="map_label">Earbuds</string>
+</resources>

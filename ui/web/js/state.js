@@ -21,25 +21,49 @@ window.BudsApp = (() => {
     },
     batteryEstimate: { left: null, right: null }, // minutes
     gestures: {}, // empty until the buds have reported them
+    touchLock: null, // while on, the gestures to put back
     ancCycleMask: 0x0b,
     inEar: true,
     volumeEnhancer: false,
     spatialAudio: false,
     gameMode: false,
     hiRes: false,
+    windNoise: null, // stays null on buds that don't have it
+    voiceEnhancement: null,
+    autoAnswer: null,
+    abilities: {}, // what these buds can do: ring, eq
+    ringing: false,
     dualEnabled: true,
     devices: [],
+    firmware: {}, // version of the left and right earbud and the case
+    colorId: null, // the colour the buds report, as a number
+    budColor: null, // the colour picked in the app; see color.js
     eqPreset: "Balanced",
     eqGains: [0, 0, 0, 0, 0, 0],
     eqCustomGains: null,
+    eqOnBuds: false, // the buds do the work instead of this device
+    eqWaiting: false, // changed while they were away
+    hearing: null, // the gains for each ear; see hearing.js
+    hearingOn: false,
+    sync: { code: null, name: null, time: null, live: false, waiting: false },
+    welcomed: true, // false until someone has seen the introduction
+    reminder: true,
+    reminderHour: 21,
     eqApoText: "Checking Equalizer APO...",
     startup: false,
     connectCard: true,
-    liveFolder: null,
     walkLock: false,
     walkLockDelay: 10,
     themeOverride: "auto",
+    listening: { today: new Date().toISOString().slice(0, 10), days: {}, devices: [], battery: {} }, // minutes; see listening.py
+    autoModes: false,
+    autoRules: [], // see auto_modes.py
+    autoActive: null, // the file name of the app whose rule is running
+    shortcuts: false,
+    shortcutKeys: {}, // [held keys, key] for each action; see shortcuts.py
+    shortcutsTaken: [], // the ones another app already uses
     version: "",
+    update: { version: null, size: null, progress: null, failed: false }, // see updates.py
   };
 
   // Codes as the buds use them. The last three exist on other models that share the protocol.
@@ -80,6 +104,8 @@ window.BudsApp = (() => {
     Custom: [0, 0, 0, 0, 0, 0],
   };
 
+  const HEARING_BLOCKED = "Needs Equalizer APO, which isn't installed on this PC";
+
   const applyTheme = ({ mode }) =>
     document.documentElement.setAttribute("data-theme", mode === "Light" ? "light" : "dark");
 
@@ -110,6 +136,7 @@ window.BudsApp = (() => {
     GESTURE_OPTIONS,
     ANC_CYCLE_BITS,
     EQ_PRESETS,
+    HEARING_BLOCKED,
     applyTheme,
     addTabKeys,
   };

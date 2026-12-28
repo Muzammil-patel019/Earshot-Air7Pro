@@ -1,11 +1,24 @@
+# Python
 __pycache__/
+.ruff_cache/
 venv/
 .venv/
 
+# What the build makes. Installers and APKs belong in a release
 build/
 dist/
 *.exe
 !EqualizerAPO-x64-1.4.2.exe
+*.apk
+*.aab
 
-video/
-_to_delete/
+# Android Studio
+.gradle/
+.idea/
+local.properties
+
+# Signing keys never belong here
+*.jks
+*.keystore
+*.pass
+*signing key*

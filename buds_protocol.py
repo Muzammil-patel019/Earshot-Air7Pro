@@ -38,38 +38,63 @@ class BudsProtocol:
     SYNC_BYTE = 0xAA
 
     CMD_HELLO = 0x0100
+    CMD_QUERY_FIRMWARE = 0x0105
     CMD_QUERY_BATTERY = 0x0106
     CMD_QUERY_GESTURES = 0x0108
+    CMD_QUERY_WORN = 0x0109
+    CMD_QUERY_COLOR = 0x010B
     CMD_QUERY_ANC = 0x010C
     CMD_QUERY_FEATURES = 0x010D
     CMD_QUERY_VOLUME_ENHANCER = 0x0110
     CMD_QUERY_DUAL_DEVICES = 0x0112
+    CMD_QUERY_EQ = 0x010F
+    CMD_QUERY_EQ_PRESETS = 0x0122
+    CMD_RING = 0x0400
     CMD_SET_GESTURE = 0x0401
     CMD_SET_FEATURE = 0x0403
     CMD_SET_ANC = 0x0404
+    CMD_SELECT_EQ = 0x0406
     CMD_SET_VOLUME_ENHANCER = 0x0407
     CMD_DEVICE_ACTION = 0x040B
+    CMD_SET_EQ_PRESET = 0x0418
     CMD_AUTH = 0x8500
 
     RSP_BROADCAST = 0x0204  # sent by the buds on their own when something changes
+    RSP_HELLO = 0x8100
+    RSP_EQ_CHANGED = 0x0504
+    RSP_QUERY_FIRMWARE = 0x8105
     RSP_QUERY_BATTERY = 0x8106
     RSP_QUERY_GESTURES = 0x8108
+    RSP_QUERY_WORN = 0x8109
+    RSP_QUERY_COLOR = 0x810B
     RSP_QUERY_ANC = 0x810C
     RSP_QUERY_FEATURES = 0x810D
     RSP_QUERY_VOLUME_ENHANCER = 0x8110
     RSP_QUERY_DUAL_DEVICES = 0x8112
+    RSP_QUERY_EQ = 0x810F
+    RSP_QUERY_EQ_PRESETS = 0x8122
+    RSP_ACK_RING = 0x8400
     RSP_ACK_GESTURE = 0x8401
     RSP_ACK_ANC = 0x8404
+    RSP_ACK_SELECT_EQ = 0x8406
+    RSP_ACK_EQ_PRESET = 0x8418
 
     AUTH_TOKEN = b"\x00\xb5\x50\xa0\x69"  # the same on every device
 
     FEATURES = {
         0x04: "in_ear",
         0x06: "game_mode",
+        0x08: "auto_answer",
+        0x09: "voice_enhancement",
         0x11: "dual_enabled",
         0x18: "hi_res",
+        0x1A: "wind_noise",
         0x1B: "spatial_audio",
     }
+    # The buds answer the greeting with a row of bits, one for each group of commands they know.
+    ABILITIES = {"ring": (5,), "eq": (10, 34)}
+    EQ_HZ = (62, 250, 1000, 4000, 8000, 16000)
+    EQ_LIMIT = 6
     # Every touch action the app has a name for; see GESTURE_LABELS in state.js.
     GESTURE_ACTIONS = bytes(
         (0x1F, 0x1B, 0x1A, 0x11, 0x0D, 0x0C, 0x0B, 0x08, 0x06, 0x05, 0x04, 0x03, 0x01, 0x00)
@@ -97,6 +122,12 @@ class BudsProtocol:
 
     def build_query_battery(self) -> bytes:
         return self.build_frame(self.CMD_QUERY_BATTERY)
+
+    def build_query_firmware(self) -> bytes:
+        return self.build_frame(self.CMD_QUERY_FIRMWARE)
+
+    def build_query_color(self) -> bytes:
+        return self.build_frame(self.CMD_QUERY_COLOR)
 
     def build_query_anc(self) -> bytes:
         return self.build_frame(self.CMD_QUERY_ANC, b"\x01")
@@ -139,6 +170,31 @@ class BudsProtocol:
     def build_device_action(self, mac: bytes, action: int) -> bytes:
         """action: 0 disconnects, 1 connects, 2 forgets. mac is in the order the buds sent it."""
         return self.build_frame(self.CMD_DEVICE_ACTION, b"\x01" + mac[:6] + bytes((action,)))
+
+    def build_query_worn(self) -> bytes:
+        return self.build_frame(self.CMD_QUERY_WORN)
+
+    def build_ring(self, on: bool) -> bytes:
+        return self.build_frame(self.CMD_RING, bytes((on,)))
+
+    def build_query_eq(self) -> bytes:
+        return self.build_frame(self.CMD_QUERY_EQ)
+
+    def build_query_eq_presets(self) -> bytes:
+        return self.build_frame(self.CMD_QUERY_EQ_PRESETS)
+
+    def build_select_eq(self, preset_id: int) -> bytes:
+        return self.build_frame(self.CMD_SELECT_EQ, bytes((preset_id,)))
+
+    def build_set_eq_preset(self, preset_id: int | None, name: str, gains: list[int]) -> bytes:
+        """Saves and selects a preset, or makes a new one if there is no id yet."""
+        text = name.encode()
+        head = (0x01 if preset_id is None else 0x02, -self.EQ_LIMIT & 0xFF, self.EQ_LIMIT)
+        bands = b"".join(
+            struct.pack("<Hb", hz, gain) for hz, gain in zip(self.EQ_HZ, gains, strict=True)
+        )
+        payload = bytes((*head, preset_id or 0, len(text))) + text + bytes((len(gains),)) + bands
+        return self.build_frame(self.CMD_SET_EQ_PRESET, payload)
 
     # Messages from the buds
 
@@ -184,8 +240,29 @@ class BudsProtocol:
             frame.update(cls._decode_broadcast(payload))
         elif command == cls.RSP_QUERY_BATTERY:
             frame.update(cls._decode_battery(payload))
+        elif command == cls.RSP_EQ_CHANGED:
+            frame["eq_changed"] = True
+        elif command == cls.RSP_QUERY_WORN and payload[:1] == b"\x00":
+            frame["worn"] = any(
+                part in (1, 2) and place == 0x03
+                for part, place in zip(payload[2::2], payload[3::2], strict=False)
+            )
         elif len(payload) < 2 or payload[0] != 0x00:  # the answers below start with a status
             pass
+        elif command == cls.RSP_HELLO:
+            bits = int.from_bytes(payload[1:], "little")
+            frame["abilities"] = {
+                name: all(bits >> bit & 1 for bit in needed)
+                for name, needed in cls.ABILITIES.items()
+            }
+        elif command == cls.RSP_QUERY_EQ:
+            frame["eq_id"] = payload[1]
+        elif command == cls.RSP_QUERY_EQ_PRESETS:
+            frame["eq_presets"] = cls._decode_eq_presets(payload[2:], payload[1])
+        elif command == cls.RSP_QUERY_FIRMWARE:
+            frame["firmware"] = cls._decode_firmware(payload[2:])
+        elif command == cls.RSP_QUERY_COLOR:
+            frame["color_id"] = payload[1]
         elif command == cls.RSP_QUERY_ANC and len(payload) >= 4 and payload[3]:
             if payload[1] == 0x01:
                 frame["anc_mode"] = ANCMode.from_value(payload[3])
@@ -240,6 +317,17 @@ class BudsProtocol:
                 battery.update({"left": level, "right": level})
         return battery
 
+    @staticmethod
+    def _decode_firmware(data: bytes) -> dict:
+        """Text: part, kind and version, over and over. Kind 2 is the version realme Link shows."""
+        words = data.decode("ascii", errors="replace").rstrip("\x00").split(",")
+        parts = {"1": "left", "2": "right", "3": "case"}
+        return {
+            parts[part]: version
+            for part, kind, version in zip(words[::3], words[1::3], words[2::3], strict=False)
+            if part in parts and kind == "2"
+        }
+
     @classmethod
     def _decode_gestures(cls, data: bytes, count: int) -> dict:
         sides = {code: name for name, code in cls.SIDES.items()}
@@ -250,6 +338,33 @@ class BudsProtocol:
             if side in sides and gesture in names and area == cls.TOUCH_AREA:
                 gestures[sides[side], names[gesture]] = action
         return {"gestures": gestures} if gestures else {}
+
+    @staticmethod
+    def _decode_eq_presets(data: bytes, count: int) -> list[dict]:
+        """For each: selected, lowest, highest, id, name length, name, count, then the bands."""
+        presets = []
+        at = 0
+        for _ in range(count):
+            name_at = at + 5
+            if name_at > len(data):
+                break
+            name_end = name_at + data[at + 4]
+            if name_end >= len(data):
+                break
+            bands_at = name_end + 1
+            end = bands_at + data[name_end] * 3
+            if end > len(data):
+                break
+            presets.append(
+                {
+                    "id": data[at + 3],
+                    "selected": data[at] == 0x01,
+                    "name": data[name_at:name_end].decode("utf-8", errors="replace"),
+                    "gains": [gain for _, gain in struct.iter_unpack("<Hb", data[bands_at:end])],
+                }
+            )
+            at = end
+        return presets
 
     @staticmethod
     def _decode_devices(data: bytes) -> list[dict]:

@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/widget_tile"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/widget_left_dial"
+                android:layout_width="36dp"
+                android:layout_height="36dp">
+
+                <ProgressBar
+                    android:id="@+id/widget_left_ring"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_ring" />
+
+                <ProgressBar
+                    android:id="@+id/widget_left_low"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_ring_low"
+                    android:visibility="invisible" />
+
+                <ImageView
+                    android:id="@+id/widget_left_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_bud_left" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_left_level"
+                    style="@style/WidgetLevel"
+                    android:text="@string/widget_unknown" />
+
+                <TextView
+                    android:id="@+id/widget_left_label"
+                    style="@style/WidgetLabel"
+                    android:text="@string/widget_left" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_tile"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/widget_right_dial"
+                android:layout_width="36dp"
+                android:layout_height="36dp">
+
+                <ProgressBar
+                    android:id="@+id/widget_right_ring"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_ring" />
+
+                <ProgressBar
+                    android:id="@+id/widget_right_low"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_ring_low"
+                    android:visibility="invisible" />
+
+                <ImageView
+                    android:id="@+id/widget_right_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_bud_right" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_right_level"
+                    style="@style/WidgetLevel"
+                    android:text="@string/widget_unknown" />
+
+                <TextView
+                    android:id="@+id/widget_right_label"
+                    style="@style/WidgetLabel"
+                    android:text="@string/widget_right" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_tile"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/widget_case_dial"
+                android:layout_width="36dp"
+                android:layout_height="36dp">
+
+                <ProgressBar
+                    android:id="@+id/widget_case_ring"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_ring" />
+
+                <ProgressBar
+                    android:id="@+id/widget_case_low"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_ring_low"
+                    android:visibility="invisible" />
+
+                <ImageView
+                    android:id="@+id/widget_case_icon"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_case" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_case_level"
+                    style="@style/WidgetLevel"
+                    android:text="@string/widget_unknown" />
+
+                <TextView
+                    android:id="@+id/widget_case_label"
+                    style="@style/WidgetLabel"
+                    android:text="@string/widget_case" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/widget_slider"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <FrameLayout
+            android:id="@+id/widget_cancelling"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <TextView
+                android:id="@+id/widget_cancelling_on"
+                style="@style/WidgetMode"
+                android:background="@drawable/widget_thumb"
+                android:text="@string/mode_cancelling"
+                android:textColor="@color/widget_thumb_text"
+                android:visibility="invisible" />
+
+            <TextView
+                android:id="@+id/widget_cancelling_off"
+                style="@style/WidgetMode"
+                android:text="@string/mode_cancelling"
+                android:textColor="@color/widget_text_quiet" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_transparency"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <TextView
+                android:id="@+id/widget_transparency_on"
+                style="@style/WidgetMode"
+                android:background="@drawable/widget_thumb"
+                android:text="@string/mode_transparency"
+                android:textColor="@color/widget_thumb_text"
+                android:visibility="invisible" />
+
+            <TextView
+                android:id="@+id/widget_transparency_off"
+                style="@style/WidgetMode"
+                android:text="@string/mode_transparency"
+                android:textColor="@color/widget_text_quiet" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_normal"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <TextView
+                android:id="@+id/widget_normal_on"
+                style="@style/WidgetMode"
+                android:background="@drawable/widget_thumb"
+                android:text="@string/mode_normal"
+                android:textColor="@color/widget_thumb_text"
+                android:visibility="invisible" />
+
+            <TextView
+                android:id="@+id/widget_normal_off"
+                style="@style/WidgetMode"
+                android:text="@string/mode_normal"
+                android:textColor="@color/widget_text_quiet" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

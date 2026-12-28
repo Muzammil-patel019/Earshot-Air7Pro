@@ -23,8 +23,23 @@ FILE = "earbuds.json"  # where they were last found, for when Windows can't be a
 
 CHECK_SECONDS = 5
 BATTERY_EVERY = 24  # checks between battery questions; the buds also report changes themselves
+LOOK_SECONDS = 1  # between questions to Windows, which cost nothing over the air
 FIRST_RETRY, LONGEST_RETRY = 10, 60
-CONTROLS = ("in_ear", "volume_enhancer", "spatial_audio", "game_mode", "hi_res")
+# While Windows is connected already, and only the control channel is missing
+LINKED_RETRY, LONGEST_LINKED_RETRY = 3, 15
+GONE_LOOKS = 2  # in a row, before Windows is believed
+CONTROLS = (
+    "in_ear",
+    "volume_enhancer",
+    "spatial_audio",
+    "game_mode",
+    "hi_res",
+    "wind_noise",
+    "voice_enhancement",
+    "auto_answer",
+)
+NOT_ON_ALL_BUDS = ("wind_noise", "voice_enhancement", "auto_answer")
+DETAILS = ("firmware", "color_id", "abilities")
 
 
 class GUID(ctypes.Structure):
@@ -62,17 +77,22 @@ class BluetoothTransport:
         self.on_battery_change: Callable[[dict], None] = lambda battery: None
         self.on_controls_change: Callable[[dict], None] = lambda controls: None
         self.on_connections_change: Callable[[bool, list], None] = lambda dual, devices: None
+        self.on_details_change: Callable[[dict], None] = lambda details: None
+        self.on_equalizer_change: Callable[[list], None] = lambda presets: None
+        self.wants_equalizer: Callable[[], bool] = lambda: False
         self.link_state: Callable[[], str] = lambda: "unknown"  # what Windows says
 
         self.current_mode = ANCMode.OFF
         self.battery_info = {"left": None, "right": None, "case": None}
         self._controls = {"gestures": {}, "anc_cycle_mask": None}  # empty until reported
         self._controls.update(dict.fromkeys(CONTROLS, False), in_ear=True)
+        self._controls.update(dict.fromkeys(NOT_ON_ALL_BUDS))
         self._dual_enabled = True
         self._devices = []
 
         self._connected = False
         self._running = False
+        self._link_seen, self._gone_looks = False, 0
         self._socket = None
         self._serial = None
         # Reentrant: a failed send during the greeting calls disconnect() while connect() holds it.
@@ -130,6 +150,7 @@ class BluetoothTransport:
             if not (self._open_socket() or self._open_serial()):
                 return False
             self._connected = True
+            self._link_seen, self._gone_looks = False, 0
             threading.Thread(target=self._read_loop, daemon=True).start()
             self._greet()
             if not self._connected:
@@ -201,42 +222,59 @@ class BluetoothTransport:
             self.protocol.build_query_features(),
             self.protocol.build_query_volume_enhancer(),
             self.protocol.build_query_dual_devices(),
+            self.protocol.build_query_firmware(),
+            self.protocol.build_query_color(),
         ):
             self._send_raw(message)
 
     def _keep_connected(self):
-        checks = 0
-        retry_after = FIRST_RETRY
+        looks = retry_after = 0
         next_retry = 0.0
-        link_seen = False
+        was_linked = False
         while self._running:
-            if not self._connected:
-                link_seen = False
-                now = time.monotonic()
-                if now >= next_retry:
-                    if self.connect():
-                        checks = 0
-                        retry_after = FIRST_RETRY
-                    else:
-                        next_retry = now + retry_after
-                        retry_after = min(LONGEST_RETRY, retry_after * 2)
-            else:
-                retry_after = FIRST_RETRY
-                # A socket can outlive the radio link, so ask Windows too. Only trust "gone"
-                # after Windows has reported this connection as up at least once.
-                link = self.link_state()
-                if link == "connected":
-                    link_seen = True
-                elif link in ("gone", "radio_off") and link_seen:
+            link = self.link_state()
+            linked = link == "connected"
+            if self._connected:
+                if self._is_gone(link):
                     print("[Bluetooth] Windows says the earbuds are gone")
                     self.disconnect()
-                    continue
-                checks += 1
-                if not self._controls["gestures"] and checks <= 3:
-                    self.refresh_touch_controls()
-                if checks % BATTERY_EVERY == 0:
-                    self._send_raw(self.protocol.build_query_battery())
-            time.sleep(CHECK_SECONDS)
+                else:
+                    looks += 1
+                    if looks % CHECK_SECONDS == 0:
+                        self._check(looks // CHECK_SECONDS)
+            else:
+                if linked and not was_linked:  # they have just arrived
+                    next_retry, retry_after = 0.0, 0
+                if time.monotonic() >= next_retry:
+                    if self.connect():
+                        looks = retry_after = 0
+                    else:
+                        first = LINKED_RETRY if linked else FIRST_RETRY
+                        longest = LONGEST_LINKED_RETRY if linked else LONGEST_RETRY
+                        retry_after = min(longest, max(first, retry_after * 2))
+                        next_retry = time.monotonic() + retry_after
+            was_linked = linked
+            time.sleep(LOOK_SECONDS)
+
+    def _is_gone(self, link: str) -> bool:
+        """A socket can outlive the radio link, so Windows is asked too.
+
+        Only trust "gone" after Windows has reported this connection as up at least once.
+        """
+        if link == "connected":
+            self._link_seen, self._gone_looks = True, 0
+        elif link in ("gone", "radio_off") and self._link_seen:
+            self._gone_looks += 1
+        return self._gone_looks >= GONE_LOOKS
+
+    def _check(self, count: int):
+        """The questions that need repeating while the earbuds are connected."""
+        if not self._controls["gestures"] and count <= 3:
+            self.refresh_touch_controls()
+        if self.wants_equalizer():  # they don't say when another device changes it
+            self._send_raw(self.protocol.build_query_eq_presets())
+        if count % BATTERY_EVERY == 0:
+            self._send_raw(self.protocol.build_query_battery())
 
     # Messages
 
@@ -325,6 +363,14 @@ class BluetoothTransport:
             self._devices = frame.get("dual_devices", self._devices)
             self.on_connections_change(self._dual_enabled, self._devices)
 
+        details = {key: frame[key] for key in DETAILS if key in frame}
+        if details:
+            self.on_details_change(details)
+        if "eq_presets" in frame:
+            self.on_equalizer_change(frame["eq_presets"])
+        if frame.get("abilities", {}).get("eq") or "eq_changed" in frame:
+            self._send_raw(self.protocol.build_query_eq_presets())
+
     # Settings on the earbuds
 
     def set_anc_mode(self, mode: ANCMode) -> bool:
@@ -366,6 +412,11 @@ class BluetoothTransport:
         self._send_raw(self.protocol.build_query_gestures())
         self._send_raw(self.protocol.build_query_anc_cycle())
 
+    def refresh_details(self):
+        """Asks again: an earbud in the closed case doesn't report its firmware."""
+        self._send_raw(self.protocol.build_query_firmware())
+        self._send_raw(self.protocol.build_query_color())
+
     def _set_control(self, name: str, enabled: bool, message: bytes) -> bool:
         if not self._send_raw(message):
             return False
@@ -387,6 +438,15 @@ class BluetoothTransport:
     def set_hi_res(self, enabled: bool) -> bool:
         return self._set_feature("hi_res", enabled)
 
+    def set_wind_noise(self, enabled: bool) -> bool:
+        return self._set_feature("wind_noise", enabled)
+
+    def set_voice_enhancement(self, enabled: bool) -> bool:
+        return self._set_feature("voice_enhancement", enabled)
+
+    def set_auto_answer(self, enabled: bool) -> bool:
+        return self._set_feature("auto_answer", enabled)
+
     def set_volume_enhancer(self, enabled: bool) -> bool:
         message = self.protocol.build_set_volume_enhancer(enabled)
         return self._set_control("volume_enhancer", enabled, message)
@@ -397,11 +457,49 @@ class BluetoothTransport:
         self._dual_enabled = enabled
         return True
 
-    def refresh_dual_devices(self):
+    def refresh_connections(self):
         self._send_raw(self.protocol.build_query_features())
+        self.look_at_connections()
+
+    def look_at_connections(self):
+        """The quick question, for a page that is on screen."""
         self._send_raw(self.protocol.build_query_dual_devices())
 
     def device_action(self, mac: bytes, action: int):
         if self._send_raw(self.protocol.build_device_action(mac, action)):
-            time.sleep(0.5)
+            time.sleep(0.3)
             self._send_raw(self.protocol.build_query_dual_devices())
+
+    # The equalizer on the buds
+
+    def _accepted(self, message: bytes, reply_cmd: int) -> bool:
+        answer = self._ask(message, reply_cmd)
+        return answer is not None and not self._refused(answer)
+
+    def eq_in_use(self) -> int | None:
+        answer = self._ask(self.protocol.build_query_eq(), self.protocol.RSP_QUERY_EQ)
+        return None if answer is None else answer.get("eq_id")
+
+    def eq_presets(self) -> list[dict] | None:
+        """The presets saved on the buds, or None if they don't answer."""
+        protocol = self.protocol
+        answer = self._ask(protocol.build_query_eq_presets(), protocol.RSP_QUERY_EQ_PRESETS)
+        return None if answer is None else answer.get("eq_presets")
+
+    def save_eq_preset(self, preset_id: int | None, name: str, gains: list[int]) -> bool:
+        message = self.protocol.build_set_eq_preset(preset_id, name, gains)
+        return self._accepted(message, self.protocol.RSP_ACK_EQ_PRESET)
+
+    def select_eq(self, preset_id: int) -> bool:
+        message = self.protocol.build_select_eq(preset_id)
+        return self._accepted(message, self.protocol.RSP_ACK_SELECT_EQ)
+
+    # Find my buds
+
+    def is_worn(self) -> bool | None:
+        """Whether an earbud is in an ear, or None if they don't say."""
+        answer = self._ask(self.protocol.build_query_worn(), self.protocol.RSP_QUERY_WORN)
+        return None if answer is None else answer.get("worn")
+
+    def ring(self, on: bool) -> bool:
+        return self._accepted(self.protocol.build_ring(on), self.protocol.RSP_ACK_RING)
