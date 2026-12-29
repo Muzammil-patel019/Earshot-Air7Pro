@@ -290,6 +290,15 @@ def exercise(browser, apk, scenario):
                 assert page.evaluate("window.lastCall") == "copy_connection"
                 page.evaluate("__budsUpdate({linkReport:null}); BudsApp.navigateTo('home')")
             if not verified:
+                page.evaluate("__budsUpdate({controlRecovery:true})")
+                assert page.locator("#topbar-status-text").inner_text() == "Android audio"
+                assert page.locator("#media-panel").is_visible()
+                assert page.locator("#control-pause").is_visible()
+                assert page.locator("#resume-controls").is_hidden()
+                page.evaluate("__budsUpdate({controlsPaused:true})")
+                page.locator("#resume-controls").click(timeout=5000)
+                assert page.evaluate("window.lastCall") == "reconnect"
+                page.evaluate("__budsUpdate({controlsPaused:false,controlRecovery:false})")
                 page.evaluate("BudsApp.navigateTo('app_settings')")
                 page.locator("#copy-connection").click(timeout=4000)
                 assert page.evaluate("window.lastCall") == "copy_connection"

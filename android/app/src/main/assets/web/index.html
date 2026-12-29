@@ -58,6 +58,13 @@
           <div class="stack">
             <button id="setup-air" class="btn btn-solid" data-goto="color" hidden>Set up earbuds</button>
             <div class="panel audio-card" id="media-panel" hidden>
+              <div class="row" id="control-pause" hidden>
+                <div class="row-text">
+                  <div class="row-title" id="control-title">Earbud controls paused</div>
+                  <div class="row-hint" id="control-note">The control link dropped three times. Close other earbud apps and try again.</div>
+                </div>
+                <button class="btn" id="resume-controls">Retry</button>
+              </div>
               <span class="audio-label" id="audio-kind">Bluetooth audio</span>
               <div class="audio-disc" aria-hidden="true">
                 <svg viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">

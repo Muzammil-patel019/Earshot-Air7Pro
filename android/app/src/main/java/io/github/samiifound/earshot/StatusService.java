@@ -123,7 +123,7 @@ public class StatusService extends Service implements EarshotApp.Watcher {
     }
 
     private String text() {
-        if (!app.isConnected()) return getString(R.string.status_disconnected);
+        if (!app.isConnected()) return getString(app.audioStatus());
         Battery battery = app.battery();
         List<String> parts = new ArrayList<>();
         if (battery.left != null) parts.add(getString(R.string.status_left, battery.left));

@@ -28,7 +28,7 @@ public class NoiseTile extends TileService implements EarshotApp.Watcher {
         EarshotApp app = EarshotApp.of(this);
         String mode = app.mode();
         boolean on = app.noiseReady() && !mode.equals("OFF");
-        String status = getString(app.noiseReady() ? Modes.label(mode) : R.string.status_disconnected);
+        String status = getString(app.noiseReady() ? Modes.label(mode) : app.audioStatus());
         Integer level = app.battery().lowest();
         if (app.noiseReady() && level != null) status += " · " + level + "%";
         tile.setState(on ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);

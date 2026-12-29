@@ -101,10 +101,20 @@ final class Link {
         output = next;
         rest();
         drop();
+        shortDrops = 0;
+        paused = false;
     }
     String devicePref(String key) { return key + "_" + (address==null ? "none" : address); }
     private volatile String address;
     private int attempts;
+    private volatile int shortDrops;
+    private volatile boolean paused, quiet, discovering;
+    private int received;
+    private int lastReply;
+    boolean paused() { return paused; }
+    boolean quiet() { return quiet; }
+    boolean discovering() { return discovering; }
+    boolean recovering() { return shortDrops > 0; }
     private Future<?> next;
 
     Link(BluetoothAdapter adapter, Listener listener) {
@@ -147,11 +157,17 @@ final class Link {
     // Activity resumes, ACL broadcasts and settings refreshes can arrive
     // together. Keep the existing connection attempt and its backoff.
     synchronized void wake() {
-        if (connected || suspended || (next != null && !next.isDone())) return;
-        restart();
+        if (connected || suspended || paused || (next != null && !next.isDone())) return;
+        if (attempts >= RETRY_SECONDS.length) attempts = 0;
+        schedule(0);
     }
 
     synchronized void restart() {
+        if (paused) {
+            note("manual retry after pause");
+            paused = false;
+            shortDrops = 1; // still use slow discovery
+        }
         attempts = 0;
         schedule(0);
     }
@@ -180,7 +196,7 @@ final class Link {
 
     private void attempt() {
         int generation = routeGeneration;
-        if (connected || !listener.mayConnect()) return;
+        if (paused || connected || !listener.mayConnect()) return;
         note("opening control socket");
         if (connect()) return;
         synchronized (this) {
@@ -230,6 +246,7 @@ final class Link {
         BluetoothDevice device = findBuds();
         if (device == null) return false;
         BluetoothSocket opened = open(device, true);
+        boolean fallback = opened == null;
         if (opened == null && generation == routeGeneration && !suspended) opened = open(device, false);
         if (opened == null) return false;
 
@@ -242,11 +259,18 @@ final class Link {
             address = device.getAddress();
             openedAt = System.nanoTime();
             lastCommand = -1;
-            note("socket connected");
+            received = 0;
+            lastReply = -1;
+            note(fallback ? "fallback socket connected" : "secure socket connected");
             connected = true;
         }
         startReading(opened);
-        return greet(opened);
+        discovering = true;
+        try {
+            return greet(opened);
+        } finally {
+            discovering = false;
+        }
     }
 
     private BluetoothSocket open(BluetoothDevice device, boolean secure) {
@@ -279,6 +303,20 @@ final class Link {
         }
         if (origin != socket) return false;
         note(verified() ? "profile verified" : "read only");
+        if (verified() && recovering()) {
+            synchronized (this) {
+                if (origin != socket) return false;
+                quiet = true;
+                note("quiet recovery 8s before discovery");
+            }
+            // Keep the reader active. A route change must release the worker promptly.
+            for (int i = 0; i < 80 && origin == socket; i++) pause(100);
+            synchronized (this) {
+                if (origin != socket) return false;
+                quiet = false;
+                note("quiet recovery passed, paced discovery");
+            }
+        }
         main.post(() -> {
             if (origin == socket) listener.onLink(true);
         });
@@ -310,18 +348,21 @@ final class Link {
         if (model.supports("volumeEnhancer") && model != Models.AIR7_PRO)
             query(protocol.askVolumeEnhancer());
         query(protocol.askFirmware());
-        query(protocol.askColor());
+        if (origin == socket && !recovering()) query(protocol.askColor());
+        if (origin == socket) note("discovery finished");
         return connected;
     }
 
     void query(byte[] frame) {
+        if (!connected) return;
+        if (recovering()) pause(250);
         int command = (frame[4] & 255) | ((frame[5] & 255) << 8);
         ask(frame, command | 0x8000, 450);
     }
 
     // Coalesce bursts of events, never block the socket reader waiting for a reply.
     private void refresh(int command) {
-        if (!refreshing.add(command)) return;
+        if (quiet || !refreshing.add(command)) return;
         BluetoothSocket origin = socket;
         worker.execute(() -> {
             synchronized (Link.this) {
@@ -342,24 +383,32 @@ final class Link {
 
     /** Closes the connection. Safe to call from any thread. */
     void drop() {
-        disconnect(socket, "local close", false);
+        disconnect(socket, "local close", false, false);
     }
 
     void lostClassic() {
-        disconnect(socket, "classic ACL disconnected", listener.isWaiting());
+        disconnect(socket, "classic ACL disconnected", listener.isWaiting(), false);
     }
 
-    private void disconnect(BluetoothSocket old, String reason, boolean recover) {
+    private void disconnect(BluetoothSocket old, String reason, boolean recover, boolean failure) {
         synchronized (this) {
             if (old == null || old != socket) return;
             socket = null;
             connected = false;
             routeGeneration++; // queued jobs belong to the closed socket
             long seconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - openedAt);
-            note(reason + " after " + seconds + "s, last command 0x" + Integer.toHexString(lastCommand));
+            note(reason + " after " + seconds + "s" + (quiet ? " during quiet recovery" : "")
+                    + ", last command 0x" + Integer.toHexString(lastCommand) + ", received " + received
+                    + (lastReply < 0 ? "" : ", last response 0x" + Integer.toHexString(lastReply)));
+            quiet = false;
+            if (seconds >= 20) shortDrops = 0;
+            else if (failure && verified() && ++shortDrops >= 3) {
+                paused = true;
+                note("automatic retry paused after 3 short verified sessions");
+            }
             // A handshake alone isn't a stable session. Back off across short-lived links.
             if (seconds >= 30) attempts = 0;
-            if (recover && !suspended) retry();
+            if (recover && !suspended && !paused) retry();
         }
         close(old);
         main.post(() -> {
@@ -391,10 +440,10 @@ final class Link {
                         read(source, reader, buffer, count);
                     }
                 } catch (IOException | RuntimeException e) {
-                    disconnect(source, "socket read " + e.getClass().getSimpleName(), true);
+                    disconnect(source, "socket read " + e.getClass().getSimpleName(), true, true);
                     return;
                 }
-                disconnect(source, "socket EOF", true);
+                disconnect(source, "socket EOF", true, true);
             }
         }.start();
     }
@@ -413,6 +462,8 @@ final class Link {
 
     private void handle(final Protocol.Message message) {
         final BluetoothSocket source = socket;
+        received++;
+        lastReply = message.command;
         if (message.command == awaited && !message.matches(awaited, awaitedSequence)) return;
         if (message.values.containsKey("productId")) {
             if (product != null || !message.matches(Protocol.PRODUCT, awaitedSequence)
@@ -446,7 +497,7 @@ final class Link {
             current.getOutputStream().write(message);
             return true;
         } catch (IOException | RuntimeException e) {
-            disconnect(current, "socket write " + e.getClass().getSimpleName(), true);
+            disconnect(current, "socket write " + e.getClass().getSimpleName(), true, true);
             return false;
         }
     }

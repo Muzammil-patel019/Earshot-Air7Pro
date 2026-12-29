@@ -5,7 +5,7 @@
   $("copy-connection").onclick = async () => {
     if (await api()?.copy_connection()) app.showToast("Bluetooth report copied");
   };
-  $("retry-btn").onclick = () => { api()?.reconnect(); app.showToast("Checking for device controls…"); };
+  $("resume-controls").onclick = $("retry-btn").onclick = () => { api()?.reconnect(); app.showToast("Checking for device controls…"); };
   $("allow-nearby").onclick = () => api()?.fix("permission");
   $("open-bt").onclick = () => api()?.open_bluetooth();
   $("launch-link").onclick = () => api()?.realme_link();
@@ -33,7 +33,13 @@
     document.body.classList.toggle("checking-profile", !!app.checkingProfile);
     document.body.classList.toggle("other-model",!!s.connected && !basic && !s.airControls && !pro);
     document.body.classList.toggle("no-gestures",s.connected && s.airControls===false);
-    $("retry-profile").hidden=!(basic && (s.vendor || s.candidate) && !s.missing);
+    $("control-pause").hidden=!(basic && (s.controlRecovery || s.controlsPaused) && !s.missing);
+    $("resume-controls").hidden=!s.controlsPaused;
+    $("control-title").textContent=s.controlsPaused ? "Earbud controls paused" : "Restoring earbud controls";
+    $("control-note").textContent=s.controlsPaused
+      ? "The control link dropped three times. Close other earbud apps and try again."
+      : "Android audio is connected. Playback and volume are still available.";
+    $("retry-profile").hidden=!(basic && (s.vendor || s.candidate || s.controlsPaused) && !s.missing);
     $("retry-note").textContent=s.productId ? "Unrecognized product ID " + s.productId.toString(16).toUpperCase().padStart(6,"0") : "Close other earbud apps, then retry if advanced controls do not appear.";
     $("permission-row").hidden=s.missing!=="permission";
     $("btn-add-tile").closest(".row").hidden=basic;

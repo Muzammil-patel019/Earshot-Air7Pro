@@ -1,5 +1,13 @@
 # Earshot Pro Android handout
 
+## Test20 build and verification
+
+Earshot-Pro-Test20.apk is version 3.1.0-test20, code 33. Package `io.github.muzammilpatel.air7pro.test7` and signer match Test19. Install over Test19 without clearing data. APK SHA-256 is `b9415820eb8eab830f86837583a578f09a3eed42a04571f7d6712bf1109ffbd6`.
+
+Home retains Android media controls during recovery. After a verified socket fails within 20 seconds, the next verified connection waits eight seconds before paced discovery. Recovery skips automatic colour lookup. Three short verified drops pause retries until manual retry or a new session. The report records the transport, quiet interval and last response.
+
+APK signing and alignment, 331 protocol checks, upgrade and battery checks, motion and popup checks, packaged UI simulations and a synthetic socket test with three drops and manual recovery passed. Physical stability on Android 17 remains unverified. Close competing control apps, leave Bluetooth on and play audio for 45 seconds. If it drops, copy Settings → Bluetooth report before tapping Retry and record whether playback continued. A failure during quiet recovery would narrow the investigation to events before settings discovery.
+
 ## Test20 intake before implementation
 
 The Test19 Android 17 log contains three failed secure opens followed by successful fallback connections and verified profiles. Socket reads then fail after 3–4 seconds. Last commands were colour twice and noise once. The 3, 6 and 12 second retry schedule worked. The log cannot identify the party closing the socket or prove a particular command caused the failure.

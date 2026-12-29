@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Earshot Pro Test18</string>
-    <string name="version">3.1.0-test19</string>
+    <string name="version">3.1.0-test20</string>
     <string name="website">https://github.com/Muzammil-patel019/Earshot-Air7Pro</string>
     <string name="buds_name">realme Buds Air 7 Pro</string>
 
@@ -9,6 +9,8 @@
     <string name="channel_alerts">Low battery, charging and lost connection</string>
 
     <string name="status_connected">Connected</string>
+    <string name="android_audio">Android audio connected</string>
+    <string name="controls_paused">Audio connected · Controls paused</string>
     <string name="status_disconnected">Not connected</string>
     <string name="status_left">Left %1$d%%</string>
     <string name="status_right">Right %1$d%%</string>

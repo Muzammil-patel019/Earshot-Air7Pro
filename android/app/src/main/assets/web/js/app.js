@@ -218,7 +218,7 @@
   let pendingRoute = null;
   let profileTimer;
   function updateProfileWait() {
-    const route = state.standard && state.candidate && !state.vendor && !state.missing
+    const route = !state.controlRecovery && !state.controlsPaused && state.standard && state.candidate && !state.vendor && !state.missing
       ? JSON.stringify([state.profileSession ?? state.outputId, state.outputName]) : null;
     if (route === pendingRoute) return;
     pendingRoute = route;

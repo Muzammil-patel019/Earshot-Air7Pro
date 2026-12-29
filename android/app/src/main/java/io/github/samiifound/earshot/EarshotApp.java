@@ -475,7 +475,7 @@ public class EarshotApp extends Application implements Link.Listener {
                 || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) outputs.refreshPaired();
         if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
             boolean isBuds = missing() == null && device != null && device.equals(link.findBuds());
-            if (!isBuds || link.isConnected()) return;
+            if (!isBuds || link.isConnected() || link.paused()) return;
             if (!open && !option("background")) return;
             if (option("background")) StatusService.start(this);
             link.wake();
@@ -517,7 +517,7 @@ public class EarshotApp extends Application implements Link.Listener {
             getSystemService(NotificationManager.class).cancel(ALERT_AWAY);
             if (option("background")) StatusService.start(this);
             if (link.protocol.model.air()) {
-                for (int i = 1; i <= 3; i++) main.postDelayed(askGesturesAgain, i * 5000);
+                for (int i = 1; i <= 3; i++) main.postDelayed(askGesturesAgain, (link.recovering() ? 8000 : 0) + i * 5000);
             }
         } else {
             main.removeCallbacks(askGesturesAgain);
@@ -558,7 +558,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private final Runnable askGesturesAgain = new Runnable() {
         @Override
         public void run() {
-            if (gestures.isEmpty()) refreshGestures();
+            if (gestures.isEmpty() && !checkingLink) refreshGestures();
         }
     };
 
@@ -1066,7 +1066,8 @@ public class EarshotApp extends Application implements Link.Listener {
         public void run() {
             main.removeCallbacks(this);
             if (!open) return;
-            if (connected && isEqOnBuds()) ask(link.protocol.askPresets());
+            if (connected && !checkingLink && !link.discovering() && isEqOnBuds())
+                ask(link.protocol.askPresets());
             main.postDelayed(this, EQ_EVERY);
         }
     };
@@ -1707,6 +1708,11 @@ public class EarshotApp extends Application implements Link.Listener {
 
     // What the pages show. The names match `state` in state.js.
 
+    int audioStatus() {
+        if (outputs.current() == null) return R.string.status_disconnected;
+        return link.paused() ? R.string.controls_paused : R.string.android_audio;
+    }
+
     boolean noiseReady() {
         return connected && link.verified();
     }
@@ -1751,7 +1757,9 @@ public class EarshotApp extends Application implements Link.Listener {
         StringBuilder report = new StringBuilder(diagnostics.header()).append(link.report());
         report.append("\n\nBluetooth check\n");
         if (!connected || !link.isConnected() || !link.verified()) {
-            report.append("No verified control connection");
+            if (link.paused()) report.append("Retries paused. Close other earbud apps and tap Retry.");
+            else if (link.quiet()) report.append("Verified profile, waiting before discovery");
+            else report.append("No verified control connection");
         } else {
             report.append(String.format(Locale.ROOT, "Verified profile %06X\n", link.protocol.model.id));
             if (checkingLink) report.append("In progress");
@@ -1809,6 +1817,8 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("connected", connected || standard());
             state.put("standard", standard() || (connected && !link.verified()));
             state.put("vendor", connected);
+            state.put("controlsPaused", link.paused());
+            state.put("controlRecovery", standard() && link.recovering());
             state.put("candidate", Models.candidate(outputs.name()));
             state.put("productId", orNull(connected ? link.productId() : null));
             Models model = connected ? link.protocol.model : Models.OTHER;
