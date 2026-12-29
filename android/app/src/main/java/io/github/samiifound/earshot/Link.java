@@ -63,7 +63,39 @@ final class Link {
     volatile android.media.AudioDeviceInfo output;
     volatile boolean suspended;
     private volatile int routeGeneration;
+    private long openedAt;
+    private volatile int lastCommand;
+    private final long started = System.nanoTime();
+    private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
+
+    // Record transitions and command numbers only. No names, addresses or packet contents.
+    private void note(String event) {
+        synchronized (history) {
+            if (history.size() == 32) history.removeFirst();
+            history.addLast("+" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+                    + "ms " + event);
+        }
+    }
+
+    String report() {
+        synchronized (history) {
+            return "Bluetooth session\n" + String.join("\n", history);
+        }
+    }
+
+    // Android may recreate its media port during a codec change. Only reuse a link
+    // when both addresses are visible and identical. Never infer identity by name.
+    synchronized boolean rebind(android.media.AudioDeviceInfo next) {
+        if (output == null || next == null) return false;
+        String previous = AudioOutputs.usableAddress(output);
+        if (previous == null || !previous.equals(AudioOutputs.usableAddress(next))) return false;
+        output = next;
+        note("same device, new media port");
+        return true;
+    }
+
     synchronized void route(android.media.AudioDeviceInfo next) {
+        note(suspended ? "released for companion" : next == null ? "media route removed" : "media route selected");
         routeGeneration++;
         output = next;
         rest();
@@ -117,10 +149,12 @@ final class Link {
         schedule(0);
     }
 
-    /** Tries again in a moment, unless {@link #rest} is called first. */
-    synchronized void wakeSoon() {
-        attempts = 0;
-        schedule(RETRY_SECONDS[0]);
+    private synchronized void retry() {
+        if (attempts >= RETRY_SECONDS.length && !listener.isWaiting()) return;
+        int wait = RETRY_SECONDS[Math.min(attempts, RETRY_SECONDS.length - 1)];
+        attempts++;
+        note("retry in " + wait + "s");
+        schedule(wait);
     }
 
     synchronized void rest() {
@@ -138,13 +172,13 @@ final class Link {
     }
 
     private void attempt() {
+        int generation = routeGeneration;
         if (connected || !listener.mayConnect()) return;
+        note("opening control socket");
         if (connect()) return;
         synchronized (this) {
-            if (attempts >= RETRY_SECONDS.length && !listener.isWaiting()) return;
-            int wait = RETRY_SECONDS[Math.min(attempts, RETRY_SECONDS.length - 1)];
-            attempts++;
-            schedule(wait);
+            // A closed socket or changed route already owns the next attempt.
+            if (generation == routeGeneration && !suspended) retry();
         }
     }
 
@@ -155,7 +189,8 @@ final class Link {
         BluetoothDevice best = null;
         try {
             String address = AudioOutputs.usableAddress(chosen);
-            String name = Models.compact(chosen.getProductName().toString());
+            CharSequence label = chosen.getProductName();
+            String name = Models.compact(label == null ? null : label.toString());
             if (address == null && name.isEmpty()) return null;
             for (BluetoothDevice device : adapter.getBondedDevices()) {
                 if (address != null) {
@@ -166,8 +201,9 @@ final class Link {
                 best = device;
             }
             return best != null && score(best) > 0 ? best : null;
-        } catch (SecurityException e) {
-            return null; // the permission was taken away meanwhile
+        } catch (RuntimeException e) {
+            note("paired metadata unavailable");
+            return null;
         }
     }
 
@@ -176,7 +212,7 @@ final class Link {
         ParcelUuid[] services = device.getUuids();
         if (services != null) {
             for (ParcelUuid service : services) {
-                if (service.getUuid().equals(CONTROL_SERVICE)) return score + 2;
+                if (service != null && CONTROL_SERVICE.equals(service.getUuid())) return score + 2;
             }
         }
         return score;
@@ -187,7 +223,7 @@ final class Link {
         BluetoothDevice device = findBuds();
         if (device == null) return false;
         BluetoothSocket opened = open(device, true);
-        if (opened == null) opened = open(device, false);
+        if (opened == null && generation == routeGeneration && !suspended) opened = open(device, false);
         if (opened == null) return false;
 
         synchronized (this) {
@@ -196,6 +232,9 @@ final class Link {
             product = null;
             socket = opened;
             address = device.getAddress();
+            openedAt = System.nanoTime();
+            lastCommand = -1;
+            note("socket connected");
             connected = true;
         }
         startReading(opened);
@@ -210,7 +249,8 @@ final class Link {
                     : device.createInsecureRfcommSocketToServiceRecord(CONTROL_SERVICE);
             candidate.connect();
             return candidate;
-        } catch (IOException | SecurityException e) {
+        } catch (IOException | RuntimeException e) {
+            note((secure ? "secure" : "fallback") + " open failed " + e.getClass().getSimpleName());
             Log.i(TAG, "Couldn't connect: " + e.getMessage());
             close(candidate);
             return null;
@@ -230,6 +270,7 @@ final class Link {
             ask(protocol.build(Protocol.ASK_PRODUCT), Protocol.PRODUCT);
         }
         if (origin != socket) return false;
+        note(verified() ? "profile verified" : "read only");
         main.post(() -> {
             if (origin == socket) listener.onLink(true);
         });
@@ -289,20 +330,28 @@ final class Link {
 
     /** Closes the connection. Safe to call from any thread. */
     void drop() {
-        BluetoothSocket old;
+        disconnect(socket, "local close", false);
+    }
+
+    void lostClassic() {
+        disconnect(socket, "classic ACL disconnected", listener.isWaiting());
+    }
+
+    private void disconnect(BluetoothSocket old, String reason, boolean recover) {
         synchronized (this) {
-            old = socket;
+            if (old == null || old != socket) return;
             socket = null;
-            if (old == null) return;
             connected = false;
             routeGeneration++; // queued jobs belong to the closed socket
+            long seconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - openedAt);
+            note(reason + " after " + seconds + "s, last command 0x" + Integer.toHexString(lastCommand));
+            // A handshake alone isn't a stable session. Back off across short-lived links.
+            if (seconds >= 30) attempts = 0;
+            if (recover && !suspended) retry();
         }
         close(old);
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                if (!connected) listener.onLink(false);
-            }
+        main.post(() -> {
+            if (!connected) listener.onLink(false);
         });
     }
 
@@ -310,7 +359,7 @@ final class Link {
         if (socket == null) return;
         try {
             socket.close();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Log.i(TAG, "Couldn't close: " + e.getMessage());
         }
     }
@@ -329,10 +378,11 @@ final class Link {
                     while (source == socket && (count = in.read(buffer)) >= 0) {
                         read(source, reader, buffer, count);
                     }
-                } catch (IOException e) {
-                    Log.i(TAG, "The connection ended: " + e.getMessage());
+                } catch (IOException | RuntimeException e) {
+                    disconnect(source, "socket read " + e.getClass().getSimpleName(), true);
+                    return;
                 }
-                if (source == socket) drop();
+                disconnect(source, "socket EOF", true);
             }
         }.start();
     }
@@ -379,11 +429,11 @@ final class Link {
         // In name-only mode keep read-only battery / diagnostics available.
         if (!protocol.model.permits(message)) return false;
         try {
+            lastCommand = (message[4] & 255) | ((message[5] & 255) << 8);
             current.getOutputStream().write(message);
             return true;
-        } catch (IOException e) {
-            Log.i(TAG, "Couldn't send: " + e.getMessage());
-            drop();
+        } catch (IOException | RuntimeException e) {
+            disconnect(current, "socket write " + e.getClass().getSimpleName(), true);
             return false;
         }
     }

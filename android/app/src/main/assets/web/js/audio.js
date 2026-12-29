@@ -2,6 +2,9 @@
 (() => {
   const app = window.BudsApp;
   const { $, state, api } = app;
+  $("copy-connection").onclick = async () => {
+    if (await api()?.copy_connection()) app.showToast("Bluetooth report copied");
+  };
   $("retry-btn").onclick = () => { api()?.reconnect(); app.showToast("Checking for device controls…"); };
   $("allow-nearby").onclick = () => api()?.fix("permission");
   $("open-bt").onclick = () => api()?.open_bluetooth();

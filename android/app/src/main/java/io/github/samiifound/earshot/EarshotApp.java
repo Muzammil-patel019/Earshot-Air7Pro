@@ -82,6 +82,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private final List<Watcher> watchers = new ArrayList<>();
     private final Equalizer equalizer = new Equalizer();
     private SharedPreferences saved;
+    private LastCrash diagnostics;
     private String crashReport; // null once it has been dealt with
     private BluetoothAdapter adapter;
     private TimeLeft timeLeft;
@@ -158,7 +159,7 @@ public class EarshotApp extends Application implements Link.Listener {
     }
     private void outputChanged() {
         if (outputs == null) return;
-        if (link.output != outputs.current()) {
+        if (link.output != outputs.current() && !link.rebind(outputs.current())) {
             if (channelCheck != null) channelCheck.cancel();
             if (link.output != null && outputs.current() == null && !connected && option("lastSeenOn"))
                 lastSeen.remember();
@@ -176,7 +177,6 @@ public class EarshotApp extends Application implements Link.Listener {
     private volatile boolean open; // the app is on screen
 
     private boolean connected;
-    private boolean left; // the buds themselves ended the connection, not a hiccup
     private String mode = "OFF";
     private String lastCancelling = "ANC_MAX";
     private Battery battery = new Battery();
@@ -197,15 +197,22 @@ public class EarshotApp extends Application implements Link.Listener {
     }
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        diagnostics = new LastCrash(base);
+        diagnostics.watch();
+    }
+
+    @Override
     public void onCreate() {
         super.onCreate();
         saved = getSharedPreferences("earshot", MODE_PRIVATE);
-        LastCrash.watch(saved);
-        crashReport = LastCrash.report(this, saved, getString(R.string.version));
+        crashReport = diagnostics.report(this, saved);
         lastCancelling = saved.getString("last_cancelling", lastCancelling);
         BluetoothManager manager = getSystemService(BluetoothManager.class);
         adapter = manager == null ? null : manager.getAdapter();
         link = new Link(adapter, this);
+        diagnostics.track(link);
         timeLeft = new TimeLeft(new TimeLeft.Store() {
             @Override
             public float load(String key, float fallback) {
@@ -267,6 +274,7 @@ public class EarshotApp extends Application implements Link.Listener {
         IntentFilter news = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         news.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         registerReceiver(new BluetoothReceiver(), news);
+        diagnostics.stage("audio routes");
         outputs = new AudioOutputs(this, this::outputChanged);
         outputs.refresh();
     }
@@ -421,6 +429,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     void reconnect() {
         link.drop();
+        if (connected) onLink(false);
         link.wake();
         changed();
     }
@@ -431,8 +440,7 @@ public class EarshotApp extends Application implements Link.Listener {
                 || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) outputs.refreshPaired();
         if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
             boolean isBuds = missing() == null && device != null && device.equals(link.findBuds());
-            if (!isBuds) return;
-            left = false;
+            if (!isBuds || link.isConnected()) return;
             if (!open && !option("background")) return;
             if (option("background")) StatusService.start(this);
             link.wake();
@@ -440,8 +448,7 @@ public class EarshotApp extends Application implements Link.Listener {
             if (!link.isCurrent(device)) return;
             // They were switched off or sent to another device. Trying again would pull them back.
             if (!open) link.rest();
-            left = true;
-            link.drop();
+            link.lostClassic();
         } else {
             if (open && missing() == null) link.wake();
             changed();
@@ -451,9 +458,9 @@ public class EarshotApp extends Application implements Link.Listener {
     @Override
     public void onLink(boolean isConnected) {
         if (connected == isConnected) { changed(); return; }
+        diagnostics.stage(isConnected ? "control link connected" : "control link closed");
         connected = isConnected;
         if (connected) {
-            left = false;
             touchLock = loadTouchLock();
             lastSeen.stop();
             listenedAt = SystemClock.elapsedRealtime();
@@ -498,7 +505,6 @@ public class EarshotApp extends Application implements Link.Listener {
             mode = "OFF";
             firmware.clear();
             alertedAt = 100;
-            if (open || !left) link.wakeSoon();
         }
         applyEqualizer();
         listenForSync();
@@ -515,6 +521,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     @Override
     public void onMessage(Protocol.Message message) {
+        diagnostics.stage("control reply 0x" + Integer.toHexString(message.command));
         Map<String, Object> values = message.values;
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             Object value = entry.getValue();
@@ -1623,14 +1630,21 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** For someone who wants to report it. */
     void copyCrash() {
-        ClipData text = ClipData.newPlainText(getString(R.string.app_name), crashReport);
+        if (crashReport != null) copyReport(crashReport);
+    }
+
+    void copyConnection() {
+        copyReport(diagnostics.header() + link.report());
+    }
+
+    private void copyReport(String report) {
+        ClipData text = ClipData.newPlainText(getString(R.string.app_name), report);
         getSystemService(ClipboardManager.class).setPrimaryClip(text);
-        forgetCrash();
     }
 
     void forgetCrash() {
         crashReport = null;
-        LastCrash.forget(saved);
+        diagnostics.forget(saved);
         changed();
     }
 

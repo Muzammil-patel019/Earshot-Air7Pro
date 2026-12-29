@@ -1,0 +1,136 @@
+package io.github.samiifound.earshot;
+
+import static org.junit.Assert.*;
+import static org.robolectric.util.ReflectionHelpers.getField;
+import static org.robolectric.util.ReflectionHelpers.setField;
+
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothSocket;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioDeviceInfo;
+import java.util.UUID;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.AudioDeviceInfoBuilder;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class ConnectionTest {
+    private static final String ADDRESS = "AA:10:20:30:40:50";
+    private EarshotApp app;
+    private Link link;
+    private BluetoothDevice device;
+
+    @Before public void prepare() throws Exception {
+        app = (EarshotApp) RuntimeEnvironment.getApplication();
+        link = getField(app, "link");
+        device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(ADDRESS);
+        BluetoothSocket socket = device.createRfcommSocketToServiceRecord(UUID.randomUUID());
+        setField(link, "socket", socket);
+        setField(link, "address", ADDRESS);
+        setField(link, "connected", true);
+        setField(link, "openedAt", System.nanoTime());
+        link.protocol.model = Models.AIR7_PRO;
+    }
+
+    @Test public void repeatedShortSessionsBackOffUntilAStableSession() throws Exception {
+        setField(app, "open", true);
+        for (int expected : new int[]{3, 6, 12, 24, 45, 60, 60, 3}) {
+            BluetoothSocket socket = device.createRfcommSocketToServiceRecord(UUID.randomUUID());
+            setField(link, "socket", socket);
+            setField(link, "connected", true);
+            long duration = expected == 3 && link.report().contains("retry") ? 31L : 1L;
+            setField(link, "openedAt", System.nanoTime() - duration * 1_000_000_000L);
+            link.lostClassic();
+            link.rest();
+            assertTrue(link.report(), link.report().endsWith("retry in " + expected + "s"));
+        }
+    }
+
+    @Test public void leAndUnspecifiedDisconnectLeaveClassicSocketOpen() {
+        Intent end = new Intent(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, device);
+        BluetoothReceiver receiver = new BluetoothReceiver();
+        receiver.onReceive(app, end);
+        assertTrue(link.isConnected());
+        receiver.onReceive(app, end.putExtra(BluetoothDevice.EXTRA_TRANSPORT, BluetoothDevice.TRANSPORT_LE));
+        assertTrue(link.isConnected());
+        receiver.onReceive(app, end.putExtra(BluetoothDevice.EXTRA_TRANSPORT, BluetoothDevice.TRANSPORT_BREDR));
+        assertFalse(link.isConnected());
+        assertTrue(link.report().contains("classic ACL disconnected"));
+    }
+
+    private AudioDeviceInfo route(String address) {
+        AudioDeviceInfo port = AudioDeviceInfoBuilder.newBuilder()
+                .setType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build();
+        setField((Object) getField(port, "mPort"), "mAddress", address);
+        return port;
+    }
+
+    @Test public void newPortForSameAddressKeepsSocketButHiddenOrDifferentDoesNotMatch() {
+        link.output = route(ADDRESS);
+        AudioDeviceInfo next = route(ADDRESS);
+        assertTrue(link.rebind(next));
+        assertSame(next, link.output);
+        assertTrue(link.isConnected());
+        assertFalse(link.rebind(route("02:00:00:00:00:00")));
+        assertFalse(link.rebind(route("BB:10:20:30:40:50")));
+        assertFalse(link.rebind(null));
+    }
+
+    @Test public void notificationAndSnapshotSurviveBatteryAndReconnect() throws Exception {
+        app.onLink(true);
+        org.robolectric.android.controller.ServiceController<StatusService> service =
+                Robolectric.buildService(StatusService.class).create();
+        try {
+            service.startCommand(0, 1);
+            Protocol.Message reply = new Protocol.Message(0x8106, 1, new byte[0]);
+            Battery battery = new Battery();
+            battery.left = battery.right = 100;
+            reply.values.put("battery", battery);
+            app.onMessage(reply);
+            assertEquals(100, app.snapshot().getJSONObject("battery").getInt("left"));
+            assertTrue(app.snapshot().getJSONObject("battery").isNull("case"));
+            app.onLink(false);
+            assertTrue(app.snapshot().getJSONObject("battery").isNull("left"));
+            app.onLink(true);
+            assertTrue(app.snapshot().getBoolean("hasAnc"));
+        } finally {
+            service.destroy();
+        }
+    }
+
+    @Test public void localReportPreservesCauseAndFramesWithoutMessagesOrAddresses() {
+        LastCrash crash = new LastCrash(app);
+        crash.track(link);
+        crash.stage("control reply 0x8106");
+        SharedPreferences prefs = app.getSharedPreferences("earshot", 0);
+        crash.record(Thread.currentThread(), new IllegalStateException(ADDRESS,
+                new java.net.UnknownHostException("private")));
+        String report = new LastCrash(app).report(app, prefs);
+        assertTrue(report.contains("IllegalStateException"));
+        assertTrue(report.contains("ConnectionTest.java:"));
+        assertTrue(report.contains("UnknownHostException"));
+        assertTrue(report.contains("0x8106"));
+        assertFalse(report.contains(ADDRESS));
+        assertFalse(report.contains("private"));
+        setField(app, "crashReport", report);
+        app.copyCrash();
+        assertTrue(app.snapshot().optBoolean("crashed"));
+        app.forgetCrash();
+        assertNull(crash.report(app, prefs));
+        app.copyConnection();
+        String copy = app.getSystemService(ClipboardManager.class).getPrimaryClip()
+                .getItemAt(0).getText().toString();
+        assertTrue(copy.contains("Bluetooth session"));
+        assertFalse(copy.contains(ADDRESS));
+    }
+}

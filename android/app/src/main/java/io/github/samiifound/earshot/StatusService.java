@@ -30,10 +30,15 @@ public class StatusService extends Service implements EarshotApp.Watcher {
     private EarshotApp app;
     private String shown = "";
     private boolean ending;
+    private boolean foreground;
+    private boolean stopping;
     private int lastStart;
     private static StatusService running;
 
     static void start(Context context) {
+        // The ACL broadcast may have already started this service. A second foreground
+        // start on each handshake is unnecessary while it is watching the same app.
+        if (running != null && running.foreground && !running.stopping) return;
         try {
             context.startForegroundService(new Intent(context, StatusService.class));
         } catch (RuntimeException e) { // Android decides when apps may start one from the background
@@ -43,7 +48,10 @@ public class StatusService extends Service implements EarshotApp.Watcher {
 
     /** Ends it, unless Android is just about to start it again. */
     static void stop() {
-        if (running != null) running.stopSelf(running.lastStart);
+        if (running != null) {
+            running.stopping = true;
+            running.stopSelf(running.lastStart);
+        }
     }
 
     @Override
@@ -57,6 +65,7 @@ public class StatusService extends Service implements EarshotApp.Watcher {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         lastStart = startId;
+        stopping = false;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(ID, build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
@@ -65,9 +74,11 @@ public class StatusService extends Service implements EarshotApp.Watcher {
             }
         } catch (RuntimeException e) {
             Log.w("Earshot", "Couldn't show the notification", e);
+            stopping = true;
             stopSelf(startId);
             return START_NOT_STICKY;
         }
+        foreground = true;
         if (intent != null && SET_NOISE.equals(intent.getAction())) {
             app.setNoise(intent.getStringExtra(MODE), null);
         }
@@ -78,6 +89,7 @@ public class StatusService extends Service implements EarshotApp.Watcher {
 
     @Override
     public void onChanged() {
+        if (!foreground || stopping) return;
         if (app.isConnected()) {
             ending = false;
             main.removeCallbacks(end);
@@ -87,14 +99,20 @@ public class StatusService extends Service implements EarshotApp.Watcher {
         }
         String now = title() + text() + app.mode();
         if (now.equals(shown)) return;
-        shown = now;
-        getSystemService(NotificationManager.class).notify(ID, build());
+        Notification notification = build();
+        try {
+            getSystemService(NotificationManager.class).notify(ID, notification);
+            shown = now;
+        } catch (RuntimeException unavailable) {
+            Log.w("Earshot", "Could not refresh the Bluetooth notification", unavailable);
+        }
     }
 
     private final Runnable end = new Runnable() {
         @Override
         public void run() {
             // Never without the number: a start that is still on its way would crash the app.
+            stopping = true;
             stopSelf(lastStart);
             ending = false;
         }

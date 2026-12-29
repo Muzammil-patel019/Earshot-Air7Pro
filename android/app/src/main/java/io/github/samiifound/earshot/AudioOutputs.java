@@ -76,6 +76,7 @@ final class AudioOutputs {
         ParcelUuid[] services = device.getUuids();
         if (services != null) for (ParcelUuid service : services) {
             // A2DP sink, headset, hands-free and LE Audio capabilities.
+            if (service == null) continue;
             String uuid = service.toString();
             if (uuid.startsWith("0000110b-") || uuid.startsWith("00001108-")
                     || uuid.startsWith("0000111e-") || uuid.startsWith("00001850-")) return true;
@@ -96,7 +97,7 @@ final class AudioOutputs {
         inventory.execute(() -> {
             List<AudioCatalog.Pair> list = new ArrayList<>();
             try {
-                for (BluetoothDevice device : adapter.getBondedDevices()) {
+                for (BluetoothDevice device : adapter.getBondedDevices()) try {
                     String name = device.getName(), alias = alias(device);
                     BluetoothClass type = device.getBluetoothClass();
                     if ((type != null && type.getDeviceClass() == BluetoothClass.Device.WEARABLE_WRIST_WATCH)
@@ -107,8 +108,12 @@ final class AudioOutputs {
                     int key = keys.computeIfAbsent(address, unused -> keys.size() + 1);
                     list.add(new AudioCatalog.Pair(key, address,
                             name == null || name.trim().isEmpty() ? "Bluetooth audio" : name.trim(), alias));
+                } catch (SecurityException revoked) {
+                    throw revoked;
+                } catch (RuntimeException unavailable) {
+                    // Stale device metadata must not end the inventory thread or hide other pairs.
                 }
-            } catch (SecurityException revoked) {
+            } catch (RuntimeException revoked) {
                 list.clear();
             }
             list.sort((a, b) -> a.label().compareToIgnoreCase(b.label()));
@@ -146,7 +151,7 @@ final class AudioOutputs {
         routes.clear();
         Set<String> seen = new HashSet<>();
         for (AudioDeviceInfo device : all()) if (wireless(device)) {
-            String name = device.getProductName().toString().trim();
+            String name = label(device);
             if (AudioCatalog.watch(name)) continue;
             String address = usableAddress(device);
             AudioCatalog.Route route = new AudioCatalog.Route(device.getId(), address, name);
@@ -169,10 +174,15 @@ final class AudioOutputs {
         changed.run();
     }
 
+    private static String label(AudioDeviceInfo device) {
+        CharSequence name = device.getProductName();
+        return name == null ? "" : name.toString().trim();
+    }
+
     private static boolean sameRoute(AudioDeviceInfo a, AudioDeviceInfo b) {
         return a == b || (a != null && b != null && a.getId() == b.getId()
                 && java.util.Objects.equals(usableAddress(a), usableAddress(b))
-                && a.getProductName().toString().equals(b.getProductName().toString()));
+                && label(a).equals(label(b)));
     }
 
     private static String transport(AudioDeviceInfo d) {
@@ -181,7 +191,7 @@ final class AudioOutputs {
     }
 
     AudioDeviceInfo current() { return selected; }
-    String name() { return selected==null ? "" : selected.getProductName().toString(); }
+    String name() { AudioDeviceInfo device = selected; return device == null ? "" : label(device); }
     void describe(JSONObject state) throws JSONException {
         JSONArray rows = new JSONArray(), saved = new JSONArray();
         Set<Integer> seen = new HashSet<>();

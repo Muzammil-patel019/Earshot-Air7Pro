@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test4** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
+**3.1.0-test5** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -13,7 +13,14 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Racing Green is the default. Metallic Grey, Glory Beige and Fiery Red are also available.
 
-## What's new in test4
+## What's new in test5
+
+- A separate Bluetooth Low Energy disconnect no longer closes the classic earbud control socket. Earshot keeps that socket when Android assigns a different media port to the same visible Bluetooth address. A different or hidden address still requires a fresh connection when the route changes.
+- Repeated short control connections back off between retries, up to one minute. Standard Android media controls remain available when Android has an audio route.
+- If Home keeps switching between **Connected** and **Android audio**, open **Settings → Bluetooth report → Copy** during that session. The last 32 connection events include elapsed time, retry delays and the last command number on disconnect. The report excludes packet contents, Bluetooth addresses and names.
+- If the app exits, reopen **Settings → Earshot stopped unexpectedly → Copy**. A captured Java exception includes the build, exception classes, frames and recent connection events. Android may only supply exit history for some crashes. Copying leaves the report in place until you tap **Clear**. Earshot sends neither report automatically.
+
+## Launch and design changes in test4
 
 - Android draws the launch screen first. Earshot waits for its first screen to render before enabling 3D, then loads a model only when its view is visible. If the graphics driver rejects WebGL, static artwork keeps the controls usable. Older WebViews can skip unsupported text animations.
 - A stalled page or a lost renderer gets one automatic retry without 3D. If the WebView still cannot open, Earshot shows **Retry** and **Bluetooth settings**. Check that Android System WebView is enabled and up to date. There is no need to clear Earshot data to retry.
@@ -87,7 +94,7 @@ Open `android` in Android Studio with Android SDK 34, Gradle 8.9 and JDK 17, or 
 gradle -p android :app:assembleDebug :app:testDebugUnitTest
 ```
 
-StartupTest uses Robolectric with Android 14 for native lifecycle, timeout and renderer recovery checks. Test dependencies are excluded from the APK.
+StartupTest and ConnectionTest use Robolectric with Android 14 for activity startup, renderer recovery, Bluetooth disconnects, notifications, retries and local crash reports. Test dependencies are excluded from the APK.
 
 The test build has a separate application ID from upstream Earshot. Installing a locally signed build over an existing test APK requires the same signing key. Back up settings before uninstalling. Signing keys are excluded from this repository.
 

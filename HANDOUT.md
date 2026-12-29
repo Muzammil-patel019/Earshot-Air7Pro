@@ -35,3 +35,19 @@ The iQOO 15 and physical earbuds were unavailable. The phone checks above remain
 ## Test5 intake before implementation
 
 The Android 17 report copied from test4 includes repeated reason 4 exits, some labelled JavaCrash. The list has no exception class, message, stack frame or per-exit version. The header in test4 identifies the reporting build. Some entries may refer to an earlier build or another process. Keep the original layout and settings. Investigate the native launch, Bluetooth and notification paths. Improve local crash capture and distinguish historical exits from trace evidence before attributing a cause. Verify the upgrade signature and regression tests.
+
+The follow-up screenshots show a successful Air 7 Pro battery read and alternation between the verified controls and Android A2DP. Prioritize transport-specific disconnects, stable device selection across route changes, short-session retries and a copyable connection history. A change in the controls alone does not establish a Java crash or a loss of media audio.
+
+## Test5 results
+
+3.1.0-test5 is version code 18. Install it over test4 to retain preferences. The original translucent design, Racing Green model and device selector remain in place.
+
+- Earshot now distinguishes Bluetooth Low Energy disconnect broadcasts from classic Bluetooth. When Android omits the transport, the app relies on the control socket and audio route callbacks for disconnects. A new media port with the same visible Bluetooth address keeps its control session. A different device still goes through identification.
+- Socket read and write failures share a retry schedule. Short sessions back off from 3 to 60 seconds. A session lasting at least 30 seconds resets the delay. An old reader cannot close a replacement socket. The foreground notification service avoids duplicate starts while active.
+- Settings includes a Bluetooth report even in Android audio mode. It records up to 32 recent events in memory and excludes packet contents, addresses and names. A Java crash handler installed during application attachment writes the exception classes, code locations, last recorded stage and recent Bluetooth history to private storage excluded from backup. Android exit history is listed separately. Untagged exits may predate the installed build. Copy leaves the crash report available until Clear.
+- Nine Android 14 Robolectric tests passed. These covered startup and recovery, transport-specific disconnects, media port replacement, backoff, the notification with 100% battery readings and no case reading, and private crash capture. All 289 protocol and selection checks, simulated RFCOMM exchange and audio inventory simulation passed. Six packaged browser scenarios passed, including the transition from advanced controls to Android audio and back, plus the separate UI suite.
+- Verified APK signature, matching test4 certificate, alignment, launcher and all 32 packaged web assets. APK SHA-256 is `27b08cd1ec7467f5e19070f1b49dcc509dc208229e6f7ea40f3673f32938e757`.
+
+### On the iQOO 15
+
+Keep the Air 7 Pro connected, open Earshot and play audio. Check whether the controls persist when audio stops and resumes. If the view switches back to Android audio, use **Settings → Bluetooth report → Copy** before restarting. If Earshot exits, reopen it and use **Settings → Earshot stopped unexpectedly → Copy**. Review reports before sharing. No physical phone or earbuds were available during development. The precise cause of the Android 17 Java exits and connection stability on this hardware remain unconfirmed.

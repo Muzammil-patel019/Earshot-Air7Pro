@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("legacy", "webgl", "flat", "bluetooth", "standard")
+SCENARIOS = ("legacy", "webgl", "flat", "bluetooth", "standard", "reconnect")
 
 
 def exercise(browser, apk, scenario):
@@ -25,7 +25,8 @@ def exercise(browser, apk, scenario):
         route.fulfill(status=200, body=apk.read(name), content_type=mime)
 
     page.route("**/*", respond)
-    page.add_init_script("""window.EarshotAndroid = {call(id) {
+    page.add_init_script("""window.EarshotAndroid = {call(id, method) {
+        window.lastCall = method;
         queueMicrotask(() => window.__answer(id, true));
     }};""")
     if scenario == "legacy":
@@ -60,6 +61,22 @@ def exercise(browser, apk, scenario):
         page.locator("#welcome-skip").click()
     if scenario == "standard":
         assert page.locator("#media-panel").is_visible()
+    if scenario == "reconnect":
+        for verified in (True, False, True):
+            page.evaluate("""verified => window.__budsUpdate({
+                connected:true, missing:null, outputId:8, candidate:true,
+                standard:!verified, vendor:verified, airControls:verified, hasAnc:verified,
+                productId: verified ? 0x064c12 : null,
+                battery:{left:verified ? 100 : null, right:verified ? 100 : null, case:null},
+                outputName:"realme Buds Air 7 Pro", outputKind:"Bluetooth · A2DP"
+            })""", verified)
+            assert page.locator("#media-panel").is_visible() != verified
+            assert page.locator("#topbar-status-text").inner_text() == ("Connected" if verified else "Android audio")
+            if not verified:
+                page.evaluate("BudsApp.navigateTo('app_settings')")
+                page.locator("#copy-connection").click(timeout=4000)
+                assert page.evaluate("window.lastCall") == "copy_connection"
+                page.evaluate("BudsApp.navigateTo('home')")
     if scenario == "webgl":
         page.evaluate("BudsApp.navigateTo('color')")
         page.wait_for_timeout(350)

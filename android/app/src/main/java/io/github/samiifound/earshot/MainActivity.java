@@ -530,6 +530,9 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "check_for_update":
                 app.updates().check(done);
                 return;
+            case "copy_connection":
+                app.copyConnection();
+                break;
             case "copy_crash":
                 app.copyCrash();
                 break;
