@@ -13,6 +13,15 @@
   document.querySelectorAll("[data-media]").forEach(b => b.onclick = async () => {
     if (!(await api()?.media_key(b.dataset.media))) app.showToast("No Bluetooth media output available.");
   });
+  const left = $("tone-left"), right = $("tone-right");
+  for (const button of [left, right]) button.onclick = async () => {
+    left.disabled = right.disabled = true;
+    button.classList.add("btn-solid");
+    const ok = await api()?.check_channel(button === right);
+    button.classList.remove("btn-solid");
+    left.disabled = right.disabled = false;
+    if (!ok) app.showToast("Pause playback and check your audio output and volume.");
+  };
   let previous = "";
   app.renderAudio = () => {
     const s=state, basic=!!s.standard, pro=s.productId===0x064c12;
@@ -35,6 +44,7 @@
     $("audio-device").textContent=s.outputName || "Wireless audio";
     $("audio-kind").textContent=s.outputKind || "Bluetooth audio";
     const rows=s.outputs || [], signature=JSON.stringify(rows);
+    $("channel-row").hidden = !(s.outputId >= 0);
     $("output-picker").hidden=rows.length < 2;
     if (signature!==previous) {
       $("output-choice").replaceChildren(...rows.map(r=>new Option(r.name,String(r.id))));

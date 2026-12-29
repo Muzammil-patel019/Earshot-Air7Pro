@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test1** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
+**3.1.0-test2** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
 
 <p align="center">
   <img width="30%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,13 +12,21 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Racing Green is the default. Metallic Grey, Glory Beige and Fiery Red are also available.
 
+## What's new in test2
+
+- **Settings → Bluetooth check** sends read requests for battery, ANC, switches, gestures and saved EQ on a verified Air 7 Pro. Each result shows the round-trip time for a decoded reply, a refusal, an empty result or a timeout. These times measure the control connection, not audio latency. No addresses or audio are uploaded.
+- **Settings → Stereo check** plays a quiet half-second tone on the chosen side. Pause music first, start at low volume and check that the selected Bluetooth device is the media output. Earshot checks the route before playing each block. Android mono audio, hearing effects and the earbuds’ own processing can mix channels.
+- **Settings → Earbud sensors** shows per-ear wear reports and the most recent supported tap or hold when firmware sends them. Unknown wear states stay unknown.
+- **Equalizer → Saved on earbuds** lets you add, select, replace, rename and delete named six-band presets. The list appears after a successful device reply. Selecting or saving a curve resets phone EQ to flat to avoid applying it twice. Choose an inactive preset and confirm twice to delete it. The separate **Keep it on your buds** switch still manages the reserved `EarshotPro` curve.
+- **Settings → Colour** switches between raised, docked and closed views. The Racing Green model has a crowned stem with a bevel, darker tray, rolled lid, revised lamp and a printed lid mark.
+
 ## First connection
 
 1. Pair the earbuds in Android Bluetooth settings and connect them for media audio. Close other earbud control apps while testing.
 2. Open Earshot Pro. Allow Nearby devices on Android 12 or newer. Notifications support the background connection.
 3. Check **Settings → Bluetooth audio**. If multiple outputs are listed, select the pair to monitor. Android still controls where music plays.
 4. Look for **Verified · 064C12** under Earbuds for the Air 7 Pro. This means the hardware ID matched. Open the charging case to check its level. If the Android audio screen remains, try **Settings → Device controls → Retry** when available.
-5. Start with a battery check and an ANC mode change. For the fit test, pause playback and wear both buds. Remove both earbuds before trying the loud Find my buds sound.
+5. Run **Bluetooth check** and change ANC once. Check that switching modes on a stem updates the screen. For the fit test, pause playback and wear both buds. Remove both earbuds before trying the loud Find my buds sound.
 
 ## Compatibility
 
@@ -28,12 +36,12 @@ These previews use simulated data. The 3D display adapts Earshot's existing mesh
 | realme Buds Air 7 | `064812` | Noise modes, gestures, fit, EQ and supported switches |
 | realme Buds Air 8 | `066812` | Noise modes, gestures, fit and EQ with a 62 Hz first band on the device |
 | realme Buds Wireless 5 ANC | `051412` | Noise modes, sound presets, fit and supported switches |
-| realme Buds Wireless 3 | `200005` | Basic ANC, transparency, sound presets, game and spatial modes |
-| OnePlus Buds 4 | `065414` | Noise levels, fit, multipoint and supported switches |
+| realme Buds Wireless 3 | `200005` | Basic ANC, transparency, sound presets, bass level, game and spatial modes |
+| OnePlus Buds 4 | `065414` | Noise levels, fit, multipoint, Original/Serenade/Bass, custom EQ, bass level and supported switches |
 | OPPO Enco Air3 Pro | `065C10` | Noise levels, game mode and multipoint |
 | Other Bluetooth media outputs | Android audio | Play/pause, previous/next, media volume, optional battery query, phone EQ, hearing profile and estimated foreground listening time |
 
-The app uses Android's A2DP and Bluetooth LE audio output list. An output must be connected. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and phone settings are shared across outputs.
+The app uses Android's A2DP and Bluetooth LE audio output list. An output must be connected. The stereo check also works on standard outputs. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Multiple readable services appear in service order without guessing the identity of each battery. If the address is hidden, Earshot requires a unique paired name match. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and phone settings are shared across outputs.
 
 ## Air 7 Pro
 
@@ -45,6 +53,12 @@ The app uses Android's A2DP and Bluetooth LE audio output list. An output must b
 - Dual-device controls, ear tip fit test, Find my phone firmware switch and Find my buds. Phone ringing may also require companion software.
 - Earshot listening stats, hearing profile, widget, Quick Settings tile and optional last-seen location. Last seen records the phone location at disconnection.
 - Open realme Link from Settings for firmware installation, Golden Sound calibration and AI translation where available. Those services are outside this build.
+
+### Hardware and iQOO 15
+
+The [Air 7 Pro hardware review and reference photos](https://www.gadgets360.com/audio/reviews/realme-buds-air-7-pro-review-8709029/amp) describe 11 mm and 6 mm drivers, dual DACs, six microphones, Bluetooth 5.4, SBC, AAC and LHDC. Firmware handles the crossover, microphones, ANC, transparency and wind processing. The [BudsLink Air 7 Pro profile](https://github.com/maniacx/BudsLink/blob/663e7d1428be3d7daaa96fd602c6c38a269cc2eb/src/lib/devices/opoBuds/deviceConfigs/RealmeBudsAir7Pro.js) exposes a Dynamic Bass switch and six EQ bands. It does not expose independent DACs, individual microphone streams, configurable swipes or a separate bass level for this model. Earshot follows BudsLink's volume mapping for switch `0x09` on the Pro.
+
+The [iQOO 15 specifications](https://www.iqoo.com/in/products/param/iqoo15) do not establish LHDC availability on every software build. The high-definition switch allows the earbuds to offer the codec. Check **Developer options → Bluetooth audio codec** during playback on your phone to see what Android negotiated. If background controls stop after locking the phone, check Nearby devices, notification access and the app's battery restrictions.
 
 ## Build and checks
 
@@ -65,7 +79,14 @@ javac -d /tmp/earshot-tests "$src/Models.java" "$src/Protocol.java" "$src/Batter
 java -cp /tmp/earshot-tests io.github.samiifound.earshot.ProChecks
 ```
 
-The tests feed synthetic fragmented frames through the parser. They check model selection, command restrictions, battery, ANC, presets, EQ and fit results. The web UI has also been exercised with simulated bridge responses. Installation, radio communication, firmware compatibility and audio output still need physical device testing.
+The tests feed synthetic fragmented, concatenated, malformed and long frames through the parser. They cover sequence matching, wear and touch events, multi-device updates and the signed bass range. They check model selection, command restrictions, battery, ANC, presets, EQ and fit results. The web UI can be exercised with simulated bridge responses, Python Playwright and Chromium. This writes screenshots in the working directory.
+
+```sh
+mkdir -p android/build/ui
+(cd android/build/ui && python3 ../../tools/check_ui.py)
+```
+
+Installation, radio communication, firmware compatibility and audio output still need physical device testing.
 
 To rebuild the display meshes from a full clone, run `python3 android/tools/pro_mesh.py` with NumPy installed. The script reads the original meshes from commit `e212018de46be034b85af2302de45274d892320d`. An upstream web assets directory can also be passed as the first argument.
 

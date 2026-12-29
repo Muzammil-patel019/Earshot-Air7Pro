@@ -247,6 +247,10 @@
                 </div>
                 <button id="sw-bass" class="pill-switch" role="switch" aria-checked="false" aria-label="Dynamic Bass"></button>
               </div>
+              <div class="row" id="bass-level-row" hidden>
+                <label class="row-title" for="bass-level">Bass level</label>
+                <select class="btn" id="bass-level"></select>
+              </div>
               <div class="row" id="row-wind" hidden>
                 <div class="row-text">
                   <div class="row-title">Wind noise reduction</div>
@@ -285,7 +289,7 @@
               <div class="row">
                 <div class="row-text">
                   <div class="row-title">High-definition audio</div>
-                  <div class="row-hint">A higher-quality Bluetooth codec, when supported</div>
+                  <div id="codec-hint" class="row-hint">A higher-quality Bluetooth codec, when supported</div>
                 </div>
                 <button id="sw-hi-res" class="pill-switch" role="switch" aria-checked="false" aria-label="High-definition audio"></button>
               </div>
@@ -329,12 +333,30 @@
               </div>
               <div class="row" id="factory-row">
                 <div class="row-text"><div class="row-title">Factory sound</div>
-                  <div class="row-hint">Select a built-in preset and reset the app curve to flat</div></div>
+                  <div id="factory-hint" class="row-hint"></div></div>
                 <select class="btn" id="factory-eq" aria-label="Factory sound">
                   <option value="">Choose</option><option value="0">Original</option>
                   <option value="1">Deep Bass</option><option value="2">Serenade</option>
                   <option value="3">Clear Bass</option>
                 </select>
+              </div>
+              <div class="row" id="stored-row" hidden>
+                <div class="row-text">
+                  <label class="row-title" for="stored-choice">Saved on earbuds</label>
+                  <div class="row-hint" id="stored-status"></div>
+                  <div class="stored-fields">
+                    <select id="stored-choice" class="btn"></select>
+                    <select id="stored-op" class="btn" aria-label="Preset action">
+                      <option value="select">Apply</option><option value="update">Replace curve</option>
+                      <option value="rename">Rename</option><option value="delete">Delete</option>
+                    </select>
+                  </div>
+                  <div class="stored-fields">
+                    <input class="btn" id="stored-name" placeholder="Preset name" aria-label="Preset name" maxlength="24" />
+                    <button class="btn btn-solid" id="stored-confirm">Save</button>
+                  </div>
+                  <div class="row-hint" id="stored-help"></div>
+                </div>
               </div>
               <div class="row" id="row-hearing">
                 <div class="row-text">
@@ -457,6 +479,23 @@
               <div class="row"><div class="row-text"><div class="row-title" id="output-title">Connect your earbuds</div>
               <div class="row-hint" id="output-note">Pair any Bluetooth earbuds in Android settings</div></div>
               <button id="open-bt" class="btn">Bluetooth</button></div>
+              <div class="row" id="channel-row" hidden>
+                <div class="row-text">
+                  <div class="row-title">Stereo check</div>
+                  <div class="row-hint">Pause music and set a low volume. Tap a side for a short tone.</div>
+                </div>
+                <div class="row-buttons">
+                  <button class="btn" id="tone-left">Left</button>
+                  <button class="btn" id="tone-right">Right</button>
+                </div>
+              </div>
+              <div class="row" id="link-row" hidden>
+                <div class="row-text">
+                  <div class="row-title">Bluetooth check</div>
+                  <div class="row-hint" id="link-report" aria-live="polite"></div>
+                </div>
+                <button class="btn" id="check-link">Test</button>
+              </div>
               <div class="row" id="retry-profile" hidden><div class="row-text"><div class="row-title">Device controls</div><div class="row-hint" id="retry-note"></div></div><button class="btn" id="retry-btn">Retry</button></div>
               <div class="row" id="permission-row" hidden><div class="row-text"><div class="row-title">Nearby devices</div><div class="row-hint">Allow access to read battery and connect to supported earbuds.</div></div><button class="btn" id="allow-nearby">Allow</button></div>
               <div class="row" id="output-picker" hidden><label for="output-choice" class="row-title">Monitor</label>
@@ -474,6 +513,13 @@
                 <div class="row-text"><div class="row-title">Ear tip fit test</div>
                   <div id="fit-status" class="row-hint" aria-live="polite"></div></div>
                 <button id="fit-start" class="btn">Start</button>
+              </div>
+              <div class="row" id="sensor-row" hidden>
+                <div class="row-text">
+                  <div class="row-title">Earbud sensors</div>
+                  <div class="row-hint" id="wear-status" aria-live="polite"></div>
+                  <div class="row-hint" id="touch-status"></div>
+                </div>
               </div>
               <div class="row" id="vendor-link">
                 <div class="row-text"><div class="row-title">realme Link</div>
@@ -673,6 +719,11 @@
         <section id="page-color" class="page" data-title="Colour">
           <div class="stack">
             <div id="color-panel" class="panel color-panel rise" style="--i: 0">
+              <div class="pills" id="case-views" role="group" aria-label="Case view">
+                <button class="pill active" data-view="raised" aria-pressed="true">Buds</button>
+                <button class="pill" data-view="docked" aria-pressed="false">Docked</button>
+                <button class="pill" data-view="closed" aria-pressed="false">Closed</button>
+              </div>
               <div class="color-stage" aria-hidden="true"><canvas id="color-buds" class="buds-3d"></canvas></div>
               <div class="color-side">
                 <div id="color-name" class="color-name"></div>
@@ -881,6 +932,7 @@
     <script src="js/sync.js"></script>
     <script src="js/welcome.js"></script>
     <script src="js/lastseen.js"></script>
+    <script src="js/hardware.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/app.js"></script>
   </body>

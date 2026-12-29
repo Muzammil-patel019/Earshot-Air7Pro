@@ -68,7 +68,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private static final long RING_TIME = 30000;
     private static final long EQ_EVERY = 4000;
     private static final long DAY = 86400000;
-    private static final List<String> ANSWERS_ONLY = Arrays.asList("worn", "eqId", "eqChanged");
+    private static final List<String> ANSWERS_ONLY = Arrays.asList("worn", "eqChanged");
     static final List<String> OPTIONS =
             Arrays.asList("background", "lowAlert", "awayAlert", "lastSeenOn", "reminder", "welcomed");
     private static final List<String> OFF_AT_FIRST =
@@ -120,6 +120,26 @@ public class EarshotApp extends Application implements Link.Listener {
             if (open) main.postDelayed(this, 5000);
         }
     };
+    void checkChannel(boolean right, Done done) {
+        AudioDeviceInfo target = outputs.current();
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (!open || target == null || channelCheck != null || ringing || testingHearing || fitRunning
+                || audio.getMode() != AudioManager.MODE_NORMAL || audio.isMusicActive()
+                || audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+            done.done(false);
+            return;
+        }
+        ChannelCheck check = new ChannelCheck();
+        channelCheck = check;
+        new Thread(() -> {
+            boolean played = check.play(target, right);
+            main.post(() -> {
+                channelCheck = null;
+                done.done(played);
+            });
+        }, "stereo check").start();
+    }
+
     boolean mediaKey(String op) {
         try {
             boolean ok = outputs.key(op);
@@ -139,6 +159,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private void outputChanged() {
         if (outputs == null) return;
         if (link.output != outputs.current()) {
+            if (channelCheck != null) channelCheck.cancel();
             if (link.output != null && outputs.current() == null && !connected && option("lastSeenOn"))
                 lastSeen.remember();
             lastAudioTick = SystemClock.elapsedRealtime();
@@ -162,6 +183,11 @@ public class EarshotApp extends Application implements Link.Listener {
     private final Map<String, Integer> gestures = new LinkedHashMap<>();
     private final Map<String, String> firmware = new LinkedHashMap<>();
     private List<Protocol.Device> devices = Collections.emptyList();
+    private List<Protocol.Preset> devicePresets;
+    private Integer hardwareEq;
+    private String linkReport;
+    private boolean checkingLink;
+    private ChannelCheck channelCheck;
     private String equalizerStatus = "off";
     private int alertedAt = 100; // the level of the last low-battery alert
 
@@ -338,6 +364,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     void setOpen(boolean isOpen) {
         open = isOpen;
+        if (!open && channelCheck != null) channelCheck.cancel();
         main.removeCallbacks(countAudio);
         if (open) {
             link.suspended = false;
@@ -437,8 +464,9 @@ public class EarshotApp extends Application implements Link.Listener {
             main.removeCallbacks(alertAway);
             getSystemService(NotificationManager.class).cancel(ALERT_AWAY);
             if (option("background")) StatusService.start(this);
-            if (link.protocol.model.air()) ask(link.protocol.askPresets());
-            for (int i = 1; i <= 3; i++) main.postDelayed(askGesturesAgain, i * 5000);
+            if (link.protocol.model.air()) {
+                for (int i = 1; i <= 3; i++) main.postDelayed(askGesturesAgain, i * 5000);
+            }
         } else {
             main.removeCallbacks(askGesturesAgain);
             main.removeCallbacks(listen);
@@ -453,6 +481,10 @@ public class EarshotApp extends Application implements Link.Listener {
             battery = new Battery();
             touchLock = null;
             gestures.clear();
+            devicePresets = null;
+            hardwareEq = null;
+            linkReport = null;
+            checkingLink = false;
             devices = Collections.emptyList();
             ringing = false;
             main.removeCallbacks(stopRinging);
@@ -496,7 +528,12 @@ public class EarshotApp extends Application implements Link.Listener {
             else if (entry.getKey().equals("gestures")) setGestures(castGestures(value));
             else if (entry.getKey().equals("firmware")) firmware.putAll(castFirmware(value));
             else if (entry.getKey().equals("devices")) devices = castDevices(value);
-            else if (entry.getKey().equals("eqPresets")) onPresets(BudsEqualizer.cast(value));
+            else if (entry.getKey().equals("eqId")) hardwareEq = (Integer) value;
+            else if (entry.getKey().equals("eqPresets")) {
+                devicePresets = BudsEqualizer.cast(value);
+                for (Protocol.Preset preset : devicePresets) if (preset.selected) hardwareEq = preset.id;
+                if (!checkingLink) onPresets(devicePresets);
+            }
             else if (ANSWERS_ONLY.contains(entry.getKey())) continue;
             else controls.put(entry.getKey(), value);
         }
@@ -538,7 +575,7 @@ public class EarshotApp extends Application implements Link.Listener {
         link.submit(new Link.Job() {
             @Override
             boolean run() {
-                for (byte[] message : messages) if (!link.send(message)) return false;
+                for (byte[] message : messages) link.query(message);
                 return true;
             }
         });
@@ -550,8 +587,58 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** An earbud in the closed case doesn't report its firmware, so this asks again. */
     void refreshDetails() {
-        ask(link.protocol.askFirmware(), link.protocol.askColor(), link.protocol.build(Protocol.ASK_PRODUCT),
-                link.protocol.askFeatures(), link.protocol.askBattery());
+        if (!connected) { connect(); return; }
+        Protocol p = link.protocol;
+        ask(p.askFirmware(), p.askColor(), p.askBattery());
+        if (!link.verified()) return;
+        ask(p.askFeatures(), p.askNoise());
+        if (p.model.supports("inEar")) ask(p.askWorn());
+        if (p.model.factory()) ask(p.askEqualizer());
+        if (p.model.customEq()) ask(p.askPresets());
+    }
+
+    /** On-demand read-only checks. A reply must decode and match the current request. */
+    void checkLink(final Done done) {
+        if (!connected || !link.verified() || checkingLink || ringing || fitRunning || testingHearing) {
+            done.done(false);
+            return;
+        }
+        checkingLink = true;
+        linkReport = null;
+        changed();
+        link.submit(new Link.Job() {
+            final List<String> results = new ArrayList<>();
+
+            void probe(String label, byte[] frame, int response, String key) {
+                long start = SystemClock.elapsedRealtime();
+                Protocol.Message reply = link.ask(frame, response);
+                long elapsed = SystemClock.elapsedRealtime() - start;
+                String status;
+                if (reply == null) status = "no reply";
+                else if (reply.isRefusal()) status = "declined";
+                else if (key == null ? reply.values.isEmpty() : !reply.values.containsKey(key))
+                    status = "no data";
+                else status = elapsed + " ms";
+                results.add(label + " · " + status);
+            }
+
+            @Override boolean run() {
+                Protocol p = link.protocol;
+                probe("Battery", p.askBattery(), Protocol.BATTERY, "battery");
+                probe("Noise control", p.askNoise(), Protocol.NOISE, "ancMode");
+                probe("Features", p.askFeatures(), Protocol.FEATURES, null);
+                if (p.model.air()) probe("Gestures", p.askGestures(), Protocol.GESTURES, "gestures");
+                if (p.model.customEq()) probe("Saved EQ", p.askPresets(), Protocol.EQ_PRESETS, "eqPresets");
+                return link.isConnected();
+            }
+
+            @Override void done(boolean ok) {
+                if (ok) linkReport = String.join("\n", results);
+                checkingLink = false;
+                done.done(ok);
+                changed();
+            }
+        });
     }
 
     void refreshDevices() {
@@ -569,7 +656,7 @@ public class EarshotApp extends Application implements Link.Listener {
         link.submit(new Link.Job() {
             @Override
             boolean run() {
-                if (!link.send(link.protocol.setNoise(next))) return false;
+                if (!link.writeForReadback(link.protocol.setNoise(next))) return false;
                 Protocol.Message actual = link.ask(link.protocol.askNoise(), Protocol.NOISE);
                 return actual != null && next.equals(actual.values.get("ancMode"));
             }
@@ -601,14 +688,19 @@ public class EarshotApp extends Application implements Link.Listener {
     }
 
     void setSwitch(final String requested, final boolean on, final Done done) {
-        final String name = requested.equals("volumeEnhancer") && !controls.containsKey("volumeEnhancer")
+        final String name = requested.equals("volumeEnhancer")
+                && (link.protocol.model == Models.AIR7_PRO || !controls.containsKey("volumeEnhancer"))
                 ? "voiceEnhancement" : requested;
+        if (!connected || !link.protocol.model.supports(name) || !controls.containsKey(name)) {
+            done.done(false);
+            return;
+        }
         link.submit(new Link.Job() {
             @Override
             boolean run() {
                 Protocol p = link.protocol;
-                if (!link.send(p.setSwitch(name, on))) return false;
-                if (name.equals("spatialAudio") && !link.send(p.spatialType(on))) return false;
+                if (!link.writeForReadback(p.setSwitch(name, on))) return false;
+                if (name.equals("spatialAudio") && !link.writeForReadback(p.spatialType(on))) return false;
                 if (name.equals("volumeEnhancer")) {
                     Protocol.Message level = link.ask(p.askVolumeEnhancer(), Protocol.VOLUME_ENHANCER);
                     return level != null && Boolean.valueOf(on).equals(level.values.get(name));
@@ -620,6 +712,7 @@ public class EarshotApp extends Application implements Link.Listener {
             @Override
             void done(boolean ok) {
                 if (ok) controls.put(name, on);
+                if (ok && on && name.equals("dualEnabled")) lookAtDevices();
                 done.done(ok);
                 changed();
             }
@@ -859,7 +952,7 @@ public class EarshotApp extends Application implements Link.Listener {
      * until someone decides otherwise here or on another device.
      */
     private boolean isEqOnBuds() {
-        if (!connected || !link.protocol.model.air()) return false;
+        if (!connected || !link.protocol.model.customEq()) return false;
         return saved.getBoolean(link.devicePref("eq_on_buds"),
                 false);
     }
@@ -937,8 +1030,7 @@ public class EarshotApp extends Application implements Link.Listener {
             @Override
             boolean run() {
                 int before = saved.getInt(link.devicePref("eq_before"), BudsEqualizer.OWN_SOUND);
-                return link.isAccepted(
-                        link.protocol.selectEqualizer(before), Protocol.EQ_SELECTED);
+                return BudsEqualizer.restore(link, before);
             }
 
             @Override
@@ -956,9 +1048,9 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** News of the presets on the buds, also when another device changed them. */
     private void onPresets(List<Protocol.Preset> presets) {
-        if (!connected || !link.protocol.model.air() || sendingCurves > 0 || testingHearing) return;
+        if (!connected || !link.protocol.model.customEq() || sendingCurves > 0 || testingHearing) return;
         Protocol.Preset ours = BudsEqualizer.ours(presets);
-        boolean used = ours != null && ours.selected;
+        boolean used = ours != null && ours.compatible(link.protocol.model) && ours.selected;
         if (!used && !isEqDecided()) {
             // A phone-side EQ on a previous output must not write a curve to new earbuds.
             saved.edit().putBoolean(link.devicePref("eq_on_buds"), false).apply();
@@ -1026,7 +1118,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** The test needs the plain sound. False if it doesn't go to the earbuds. */
     boolean testHearing(boolean on) {
-        if (on && (fitRunning || ringing || !playsToEarbuds())) return false;
+        if (on && (channelCheck != null || fitRunning || ringing || !playsToEarbuds())) return false;
         testingHearing = on;
         applyEqualizer();
         if (isEqOnBuds()) {
@@ -1047,7 +1139,7 @@ public class EarshotApp extends Application implements Link.Listener {
     };
 
     void fitTest(final boolean start, final Done done) {
-        if (start && (!connected || !link.protocol.model.fit() || fitRunning || ringing || testingHearing
+        if (start && (channelCheck != null || !connected || !link.protocol.model.fit() || fitRunning || ringing || testingHearing
                 || battery.chargingLeft || battery.chargingRight)) {
             if (done != null) done.done(false);
             return;
@@ -1076,8 +1168,61 @@ public class EarshotApp extends Application implements Link.Listener {
         });
     }
 
+    void bassLevel(final int level, final Done done) {
+        if (!connected || !link.protocol.model.bassLevel() || !controls.containsKey("bassLevel")
+                || level < -5 || level > 5) { done.done(false); return; }
+        link.submit(new Link.Job() {
+            @Override boolean run() {
+                if (!link.writeForReadback(link.protocol.setBassLevel(level))) return false;
+                Protocol.Message check = link.ask(link.protocol.build(0x0124), 0x8124);
+                return check != null && Integer.valueOf(level).equals(check.values.get("bassLevel"));
+            }
+            @Override void done(boolean ok) { done.done(ok); }
+        });
+    }
+
+    void editPreset(final String op, int id, String input, final Done done) {
+        Models model = link.protocol.model;
+        if (!connected || !model.customEq() || devicePresets == null || sendingCurves > 0 || testingHearing
+                || !Arrays.asList("add", "select", "update", "rename", "delete").contains(op)) {
+            done.done(false);
+            return;
+        }
+        final Protocol.Preset shown = BudsEqualizer.find(devicePresets, id);
+        boolean add = op.equals("add");
+        if (!add && (shown == null || !shown.compatible(model) || shown.name.equals(BudsEqualizer.NAME))) {
+            done.done(false);
+            return;
+        }
+        boolean naming = add || op.equals("rename");
+        final String name = naming ? input.trim() : shown.name;
+        if (naming && (name.isEmpty() || name.getBytes(StandardCharsets.UTF_8).length > 24
+                || name.equalsIgnoreCase(BudsEqualizer.NAME) || name.matches(".*[\\p{Cntrl}].*"))) {
+            done.done(false);
+            return;
+        }
+        final int[] gains = add || op.equals("update") ? BudsEqualizer.whole(curve("eq_gains")) : shown.gains;
+        sendingCurves++;
+        link.submit(new Link.Job() {
+            @Override boolean run() {
+                return BudsEqualizer.edit(link, op, shown, name, gains);
+            }
+            @Override void done(boolean ok) {
+                sendingCurves--;
+                if (ok && !op.equals("delete") && !op.equals("rename")) {
+                    saved.edit().putBoolean(link.devicePref("eq_on_buds"), false)
+                            .remove(link.devicePref("eq_waiting")).apply();
+                    useEqualizer("Balanced", presetGains("Balanced"));
+                }
+                if (connected && link.protocol.model.customEq()) ask(link.protocol.askPresets());
+                done.done(ok);
+                changed();
+            }
+        });
+    }
+
     void factoryEq(final int id, final Done done) {
-        if (!connected || !link.protocol.model.factory() || id < 0 || id > 3 || sendingCurves > 0 || testingHearing) {
+        if (!connected || !link.protocol.model.factory() || id < 0 || id >= link.protocol.model.firstCustom() || sendingCurves > 0 || testingHearing) {
             done.done(false);
             return;
         }
@@ -1085,7 +1230,7 @@ public class EarshotApp extends Application implements Link.Listener {
         link.submit(new Link.Job() {
             @Override boolean run() {
                 Protocol p = link.protocol;
-                if (!link.send(p.selectEqualizer(id))) return false;
+                if (!link.writeForReadback(p.selectEqualizer(id))) return false;
                 Protocol.Message current = link.ask(p.askEqualizer(), Protocol.EQ);
                 return current != null && Integer.valueOf(id).equals(current.values.get("eqId"));
             }
@@ -1094,6 +1239,7 @@ public class EarshotApp extends Application implements Link.Listener {
                 if (ok) {
                     saved.edit().putBoolean(link.devicePref("eq_on_buds"), false).remove(link.devicePref("eq_waiting"))
                             .putInt(link.devicePref("eq_before"), id).apply();
+                    if (link.protocol.model.customEq()) ask(link.protocol.askPresets());
                     useEqualizer("Balanced", presetGains("Balanced"));
                 }
                 done.done(ok);
@@ -1121,7 +1267,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** Plays a loud sound on both. It stops by itself after a while. */
     void ring(final boolean on, final Done done) {
-        if (on && (fitRunning || testingHearing)) {
+        if (on && (channelCheck != null || fitRunning || testingHearing)) {
             if (done != null) done.done(false);
             return;
         }
@@ -1535,10 +1681,25 @@ public class EarshotApp extends Application implements Link.Listener {
             // BudsLink maps 09 to volume. Earshot uses 09 for voice on firmware
             // that separately reports a dedicated volume setting via 0110.
             if (!model.supports("volumeEnhancer")) state.put("volumeEnhancer", JSONObject.NULL);
-            if (!controls.containsKey("volumeEnhancer") && model.supports("volumeEnhancer")) {
+            if (model == Models.AIR7_PRO ||
+                    (!controls.containsKey("volumeEnhancer") && model.supports("volumeEnhancer"))) {
                 state.put("volumeEnhancer", orNull(controls.get("voiceEnhancement")));
                 state.put("voiceEnhancement", JSONObject.NULL);
             }
+            state.put("checkingLink", checkingLink);
+            state.put("linkReport", orNull(linkReport));
+            state.put("hardwareEq", orNull(hardwareEq));
+            state.put("bassLevel", orNull(model.bassLevel() ? controls.get("bassLevel") : null));
+            state.put("wornLeft", orNull(controls.get("wornLeft")));
+            state.put("wornRight", orNull(controls.get("wornRight")));
+            state.put("touchSide", orNull(controls.get("touchSide")));
+            JSONArray presets = new JSONArray();
+            if (devicePresets != null && model.customEq()) for (Protocol.Preset preset : devicePresets) {
+                if (!preset.compatible(model) || preset.id < model.firstCustom() || preset.name.equals(BudsEqualizer.NAME)) continue;
+                presets.put(new JSONObject().put("id", preset.id).put("name", preset.name)
+                        .put("selected", preset.selected).put("gains", new JSONArray(preset.gains)));
+            }
+            state.put("devicePresets", devicePresets == null || !model.customEq() ? JSONObject.NULL : presets);
             state.put("fitRunning", fitRunning);
             state.put("fitResult", fitResult);
             state.put("dynamicBass", orNull(model.supports("dynamicBass") ? controls.get("dynamicBass") : null));
@@ -1586,8 +1747,8 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("hearing", orNull(hearing().optJSONObject("profile")));
             state.put("hearingOn", hearing().optBoolean("on"));
             state.put("abilities", new JSONObject()
-                    .put("ring", connected && link.verified() && model!=Models.WIRELESS3 && (model.air() || Boolean.TRUE.equals(controls.get("canRing"))))
-                    .put("eq", connected && model.air()));
+                    .put("ring", connected && link.verified() && model!=Models.WIRELESS3)
+                    .put("eq", connected && model.customEq()));
             state.put("ringing", ringing);
             state.put("sync", syncForPages());
             state.put("reminderHour", reminderHour());

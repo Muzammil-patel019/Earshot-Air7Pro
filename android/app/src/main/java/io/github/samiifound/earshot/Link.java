@@ -53,7 +53,8 @@ final class Link {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
     private final ArrayBlockingQueue<Protocol.Message> answers = new ArrayBlockingQueue<>(16);
-    private volatile int awaited = -1;
+    private volatile int awaited = -1, awaitedSequence = -1;
+    private final java.util.Set<Integer> refreshing = new java.util.HashSet<>();
     private volatile BluetoothSocket socket;
     private volatile boolean connected;
     private volatile Integer product;
@@ -62,7 +63,7 @@ final class Link {
     volatile android.media.AudioDeviceInfo output;
     volatile boolean suspended;
     private volatile int routeGeneration;
-    void route(android.media.AudioDeviceInfo next) {
+    synchronized void route(android.media.AudioDeviceInfo next) {
         routeGeneration++;
         output = next;
         rest();
@@ -152,23 +153,21 @@ final class Link {
         android.media.AudioDeviceInfo chosen = output;
         if (suspended || adapter == null || chosen == null) return null;
         BluetoothDevice best = null;
-        int bestScore = 0;
         try {
+            String address = AudioOutputs.usableAddress(chosen);
+            String name = Models.compact(chosen.getProductName().toString());
+            if (address == null && name.isEmpty()) return null;
             for (BluetoothDevice device : adapter.getBondedDevices()) {
-                String address = chosen.getAddress();
-                if (BluetoothAdapter.checkBluetoothAddress(address) && !address.equals("02:00:00:00:00:00")) {
+                if (address != null) {
                     if (!device.getAddress().equalsIgnoreCase(address)) continue;
-                } else if (!Models.compact(device.getName()).equals(Models.compact(chosen.getProductName().toString()))) continue;
-                int score = score(device);
-                if (score > bestScore) {
-                    best = device;
-                    bestScore = score;
-                }
+                } else if (!Models.compact(device.getName()).equals(name)) continue;
+                if (best != null) return null; // ambiguous redacted route
+                best = device;
             }
+            return best != null && score(best) > 0 ? best : null;
         } catch (SecurityException e) {
             return null; // the permission was taken away meanwhile
         }
-        return best;
     }
 
     static int score(BluetoothDevice device) {
@@ -199,14 +198,7 @@ final class Link {
             connected = true;
         }
         startReading(opened);
-        if (!greet()) return false;
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                if (connected && generation == routeGeneration) listener.onLink(true);
-            }
-        });
-        return true;
+        return greet(opened);
     }
 
     private BluetoothSocket open(BluetoothDevice device, boolean secure) {
@@ -225,7 +217,7 @@ final class Link {
     }
 
     /** Says hello, then asks for everything the app shows. */
-    private boolean greet() {
+    private boolean greet(BluetoothSocket origin) {
         byte[][] first = {protocol.hello(), protocol.auth()};
         for (byte[] message : first) {
             pause(300);
@@ -236,26 +228,54 @@ final class Link {
         for (int attempt = 0; attempt < 2 && connected && product == null; attempt++) {
             ask(protocol.build(Protocol.ASK_PRODUCT), Protocol.PRODUCT);
         }
-        if (!connected) return false;
+        if (origin != socket) return false;
+        main.post(() -> {
+            if (origin == socket) listener.onLink(true);
+        });
         if (!verified()) {
             send(protocol.askBattery());
             send(protocol.askFirmware());
             return connected;
         }
 
-        byte[][] questions = {
-            protocol.askNoise(),
-            protocol.askBattery(),
-            protocol.askGestures(),
-            protocol.askNoiseCycle(),
-            protocol.askFeatures(),
-            protocol.askVolumeEnhancer(),
-            protocol.askDevices(),
-            protocol.askFirmware(),
-            protocol.askColor(),
-        };
-        for (byte[] question : questions) send(question);
+        // Serialize discovery. Firmware can drop consecutive queries on a busy link.
+        Models model = protocol.model;
+        query(protocol.subscribe());
+        query(protocol.askBattery());
+        query(protocol.askNoise());
+        query(protocol.askFeatures());
+        if (model.air()) {
+            query(protocol.askGestures());
+            query(protocol.askNoiseCycle());
+        }
+        if (model.factory()) query(protocol.askEqualizer());
+        if (model.customEq()) query(protocol.askPresets());
+        if (model.bassLevel()) query(protocol.build(0x0124));
+        if (model.supports("dualEnabled")) query(protocol.askDevices());
+        if (model.supports("inEar")) query(protocol.askWorn());
+        if (model.supports("volumeEnhancer") && model != Models.AIR7_PRO)
+            query(protocol.askVolumeEnhancer());
+        query(protocol.askFirmware());
+        query(protocol.askColor());
         return connected;
+    }
+
+    void query(byte[] frame) {
+        int command = (frame[4] & 255) | ((frame[5] & 255) << 8);
+        ask(frame, command | 0x8000, 450);
+    }
+
+    // Coalesce bursts of events, never block the socket reader waiting for a reply.
+    private void refresh(int command) {
+        if (!refreshing.add(command)) return;
+        BluetoothSocket origin = socket;
+        worker.execute(() -> {
+            synchronized (Link.this) {
+                refreshing.remove(command);
+                if (origin != socket) return;
+            }
+            query(command == Protocol.ASK_GESTURES ? protocol.askGestures() : protocol.build(command));
+        });
     }
 
     private static void pause(long milliseconds) {
@@ -274,6 +294,7 @@ final class Link {
             socket = null;
             if (old == null) return;
             connected = false;
+            routeGeneration++; // queued jobs belong to the closed socket
         }
         close(old);
         main.post(new Runnable() {
@@ -329,16 +350,19 @@ final class Link {
 
     private void handle(final Protocol.Message message) {
         final BluetoothSocket source = socket;
+        if (message.command == awaited && !message.matches(awaited, awaitedSequence)) return;
         if (message.values.containsKey("productId")) {
-            boolean first = product == null;
+            if (product != null || !message.matches(Protocol.PRODUCT, awaitedSequence)
+                    || awaited != Protocol.PRODUCT) return;
             product = (Integer) message.values.get("productId");
             protocol.model = Models.of(product);
-            if (first && verified()) send(protocol.subscribe());
         }
         protocol.applyModel(message);
-        if (message.command == awaited) answers.offer(message);
-        boolean canEq = Boolean.TRUE.equals(message.values.get("canEq"));
-        if (canEq || message.command == Protocol.EQ_CHANGED) send(protocol.askPresets());
+        if (message.matches(awaited, awaitedSequence)) answers.offer(message);
+        Models model = protocol.model;
+        if (model.customEq() && message.command == Protocol.EQ_CHANGED) refresh(Protocol.ASK_EQ_PRESETS);
+        if (message.values.remove("refreshGestures") != null && model.air()) refresh(Protocol.ASK_GESTURES);
+        if (message.values.remove("refreshDevices") != null && model.supports("dualEnabled")) refresh(Protocol.ASK_DEVICES);
         if (message.values.isEmpty()) return;
         main.post(new Runnable() {
             @Override
@@ -363,6 +387,14 @@ final class Link {
         }
     }
 
+    /** Allow firmware time to commit a setting before the caller reads it back.
+     * Some builds send only a change notification, so an absent ACK still needs readback. */
+    boolean writeForReadback(byte[] frame) {
+        if (!protocol.model.permits(frame)) return false;
+        Protocol.Message reply = ask(frame, 0x8400 | (frame[4] & 255), 450);
+        return connected && (reply == null || !reply.isRefusal());
+    }
+
     /** Whether the buds answered and agreed. Only for jobs on the background thread. */
     boolean isAccepted(byte[] message, int answer) {
         Protocol.Message reply = ask(message, answer);
@@ -371,10 +403,17 @@ final class Link {
 
     /** Sends a message and waits for its answer, or null. Only for jobs on the background thread. */
     Protocol.Message ask(byte[] message, int answer) {
-        answers.clear();
-        awaited = answer;
+        return ask(message, answer, 1500);
+    }
+
+    private Protocol.Message ask(byte[] message, int answer, int timeoutMs) {
+        synchronized (this) {
+            answers.clear();
+            awaitedSequence = message[6] & 255;
+            awaited = answer;
+        }
         try {
-            return send(message) ? answers.poll(1500, TimeUnit.MILLISECONDS) : null;
+            return send(message) ? answers.poll(timeoutMs, TimeUnit.MILLISECONDS) : null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;

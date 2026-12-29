@@ -165,7 +165,7 @@
 
   const homeBuds = makeBuds($("home-buds"), {
     scale: 5.6,
-    rest: { x: 13.2, z: 1.5, yaw: -20, pitch: 2, lean: 0, size: 1 },
+    rest: { x: 13.2, z: 1.5, yaw: -30, pitch: 6, lean: -6, size: 1 },
     left: { z: -2.5 },
     caseScale: 2.45,
   });
@@ -560,7 +560,7 @@
   // The side whose settings are showing comes forward.
   const pairBuds = makeBuds($("controls-buds"), {
     scale: 4.7,
-    rest: { x: 10.2, z: 1.5, yaw: -20, pitch: 2, lean: 0, size: 1 },
+    rest: { x: 10.2, z: 1.5, yaw: -30, pitch: 6, lean: -6, size: 1 },
     left: { z: -2.5 },
   });
   pairBuds.show(true, { left: true, right: true });
@@ -1002,6 +1002,7 @@
     renderConnections();
     renderDetails();
     app.renderAudio();
+    app.renderHardware();
   }
 
   setSegment("listen-segmented", "listen-thumb", (d) => d.days === "7");

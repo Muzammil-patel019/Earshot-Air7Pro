@@ -345,6 +345,9 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "standard_battery":
                 done.done(app.readStandardBattery());
                 return;
+            case "check_channel":
+                app.checkChannel(arguments.getBoolean(0), done);
+                return;
             case "media_key":
                 done.done(app.mediaKey(arguments.getString(0)));
                 return;
@@ -362,6 +365,12 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                 break;
             case "fit_test":
                 app.fitTest(arguments.getBoolean(0), done);
+                return;
+            case "edit_preset":
+                app.editPreset(arguments.getString(0), arguments.getInt(1), arguments.getString(2), done);
+                return;
+            case "bass_level":
+                app.bassLevel(arguments.getInt(0), done);
                 return;
             case "factory_eq":
                 app.factoryEq(arguments.getInt(0), done);
@@ -384,6 +393,9 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "open_map":
                 openMap();
                 break;
+            case "check_link":
+                app.checkLink(done);
+                return;
             case "refresh_details":
                 app.refreshDetails();
                 break;

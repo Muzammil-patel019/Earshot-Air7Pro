@@ -261,6 +261,12 @@
   function renderEqualizer() {
     renderStatus();
     renderPlace();
+    const first = BANDS[0];
+    first.hz = state.eqOnBuds && [0x065414, 0x066812].includes(state.productId) ? 62 : 50;
+    first.freq = first.hz + " Hz";
+    eqBandsEl.querySelector(".eq-freq").textContent = first.freq;
+    $("eq-meter-0").setAttribute("aria-label", "Sub-bass (" + first.freq + ") equalizer gain");
+    eqBandsEl.querySelector(".eq-info-btn").setAttribute("aria-label", "About Sub-bass (" + first.freq + ")");
     swapWords($("eq-name"), state.eqPreset);
     $("home-eq-val").textContent = state.eqPreset;
     document.querySelectorAll("#eq-presets button").forEach((b) => {

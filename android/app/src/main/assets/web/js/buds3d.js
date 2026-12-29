@@ -39,8 +39,8 @@
     },
     green: {
       paint: [
-        [0.045, 0.24, 0.175], [0.004, 0.004, 0.005], [0.007, 0.007, 0.008],
-        [0.046, 0.26, 0.175], [0.31, 0.67, 0.52], [0.026, 0.124, 0.089], [0.052, 0.046, 0.041],
+        [0.022, 0.245, 0.228], [0.004, 0.005, 0.008], [0.013, 0.015, 0.018],
+        [0.024, 0.19, 0.172], [0.27, 0.64, 0.55], [0.014, 0.098, 0.102], [0.104, 0.098, 0.088],
       ],
     },
   };
@@ -74,6 +74,7 @@
     #extension GL_OES_standard_derivatives : enable
     precision highp float;
     uniform float alpha;
+    uniform sampler2D wordmark;
     uniform vec4 status;
     uniform vec2 taps[3];  // ripples on the front: how far they have spread, how bright
     uniform float held;    // how far the line on the front has filled
@@ -146,7 +147,7 @@
       else if (vMat > 4.5) { base = vec3(0.004); f0 = vec3(0.01); rough = 0.7; }                                // mesh
       else if (vMat > 3.5) { base = paint[6]; f0 = vec3(0.035); rough = 0.55; }              // silicone
       else if (vMat > 1.5 && vMat < 2.5) { f0 = paint[4]; rough = 0.30; matte = 0.0; }       // thin edge
-      else if (vMat > 0.5) { f0 = paint[3]; rough = 0.52; matte = 0.0; }                    // satin front and groove
+      else if (vMat > 0.5) { f0 = paint[3]; rough = 0.31; matte = 0.0; }                    // satin front and groove
       bool satin = vMat > 0.5 && vMat < 3.5;
 
       // Widen highlights where the surface curves faster than the pixels can show.
@@ -198,18 +199,30 @@
       }
 
       // Brushed centre band around the charging case, polished stem and gold ear-tip collar.
-      if (metal && abs(vSpot.z) < 2.2) {
-        light *= 0.76 + 0.2 * abs(n.x) + 0.03 * sin(vSpot.z * 90.0);
+      if (metal) {
+        float seam = abs(vSpot.z);
+        if (seam < 2.4) {
+          light *= mix(0.13, 0.68, smoothstep(0.0, 0.32, seam));
+          light += f0 * 0.25 * smoothstep(2.05, 2.36, seam);
+        }
+        // Suppress subpixel grain on distant surfaces.
+        float grain = sin(vSpot.y * 29.0 + vSpot.z * 12.0);
+        light *= 1.0 + 0.035 * grain * (1.0 - smoothstep(0.05, 0.25, fwidth(vSpot.y)));
+        vec2 uv = vec2(vSpot.x / 22.0, -vSpot.y / 5.5) + 0.5;
+        if (vSpot.z > 9.5) light *= 1.0 - 0.83 * texture2D(wordmark, uv).a;
       }
       if (satin) {
         float across = vSpot.x / 4.0;
-        light *= 0.67 + 0.39 * across + 0.11 * across * across;
-        light += f0 * 0.53 * exp(-18.0 * (across - 0.4) * (across - 0.4));
+        float stripe = across + vSpot.z * 0.018 - 0.36;
+        light *= 0.43 + 0.24 * across + 0.19 * across * across;
+        light += f0 * 0.85 * exp(-13.0 * stripe * stripe);
+        light += mix(f0, vec3(1.0), 0.25) * 0.44 * exp(-250.0 * pow(abs(stripe - 0.35), 2.0));
       }
-      if (vMat < 0.5) light *= 0.72 + 0.34 * n.z;
+      if (vMat < 0.5) light *= 0.79 + 0.25 * n.z;
       if (vMat > 3.5 && vMat < 4.5) {
         float along = dot(vSpot - vec3(5.8, 12.3, 6.1), vec3(0.50, 0.85, -0.16));
-        if (along < -1.45 && along > -2.35) light = vec3(0.26, 0.11, 0.015) * (0.32 + 0.65 * facing);
+        float gold = smoothstep(-2.9, -2.25, along) * (1.0 - smoothstep(-1.4, 0.25, along));
+        light = mix(light, vec3(0.52, 0.29, 0.036) * (0.28 + 0.72 * facing), gold);
       }
       if (vMat > 7.5 && !metal) light += led.rgb * led.a;
 
@@ -239,6 +252,20 @@
     });
     gl.linkProgram(program);
     gl.useProgram(program);
+
+    // The lid print follows the model coordinates as the hinge turns.
+    const label = document.createElement("canvas");
+    label.width = 512;
+    label.height = 128;
+    const ctx = label.getContext("2d");
+    ctx.font = "115px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("realme", 256, 96);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, label);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.generateMipmap(gl.TEXTURE_2D);
 
     // Each part in a file: two counts, then 16 bytes per point, then the triangles.
     const parts = [];
@@ -294,6 +321,10 @@
     // Depth first, so faded parts never show their own insides or each other's.
     function drawParts(items) {
       gl.disable(gl.BLEND);
+      if (items.every(([, pose]) => pose.alpha >= 1)) {
+        items.forEach(([part, pose]) => drawPart(part, pose));
+        return;
+      }
       gl.colorMask(false, false, false, false);
       items.forEach(([part, pose]) => drawPart(part, pose));
       gl.colorMask(true, true, true, true);
@@ -359,9 +390,9 @@
 
   // The case scene is seen from above, like the product photo.
   const TILT = 36;
-  const LID = { hinge: [0, 24.3, 0], open: -92 };
+  const LID = { hinge: [0, 24.91, 0], open: -92 };
   const LEVEL = rotation(0, -TILT * DEG, 0); // undoes the tilt, to place things as seen on screen
-  const DOCK = { place: [12.2, 0, -7.6], swing: 14.5 };
+  const DOCK = { place: [13.3, -1.8, -1.8], swing: 14.5 };
   const FLOAT = {
     left: transform(LEVEL, [-10.5, -22, 17]),
     right: transform(LEVEL, [12.5, -22, 36]),
@@ -453,7 +484,7 @@
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const { near } = now;
       const zoom = caseScale ? mix(caseScale, scale, near) : scale;
-      const tilt = TILT * (1 - near);
+      const tilt = (TILT + (keepCase ? 22 * (1 - now.lid) : 0)) * (1 - near);
       const camera = rotation(
         now.px * 9 * (1 - near) * DEG,
         (tilt + now.py * 5 * (1 - near)) * DEG,
@@ -502,7 +533,7 @@
           mix(dock[2], fz, ease(0, 0.85, b.rise)),
         ];
         const place = mix3(over, [b.x, 0, b.z], near);
-        const yaw = (b.yaw + b.spin + now.px * 24 + b.press * b.sign * 5) * out;
+        const yaw = -42 * b.sign * (1 - out) + (b.yaw + b.spin + now.px * 24 + b.press * b.sign * 5) * out;
         const pitch = mix(-90, b.pitch + now.py * 12 + b.press * 5 - tilt, out);
         const own = rotation(yaw * DEG, pitch * DEG, b.lean * out * DEG);
         const swing = rotation(DOCK.swing * b.sign * (1 - out) * DEG, 0, 0);
@@ -697,6 +728,12 @@
         return;
       }
 
+      if (keepCase && docked.closed) {
+        solid(true);
+        both(side => { rise(side, false); move(side, { alpha: 1 }); });
+        then(arriving ? 0 : 650, () => lid(false));
+        return;
+      }
       const anyDocked = docked.left || docked.right;
       const upright = { alpha: 1, size: 1, spin: 0 };
       let wait = 0;

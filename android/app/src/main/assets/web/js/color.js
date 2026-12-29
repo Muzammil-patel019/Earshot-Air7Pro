@@ -12,6 +12,7 @@
   // Firmware colour IDs vary by market. Keep the chosen finish locally.
   const colorOf = ({ budColor }) => Object.prototype.hasOwnProperty.call(COLORS, budColor) ? budColor : "green";
 
+  let view = "raised";
   let preview = null; // built the first time the picker is opened
 
   function renderColor() {
@@ -29,15 +30,26 @@
     if (!preview) {
       preview = makeBuds($("color-buds"), {
         scale: 5,
-        caseScale: 2.9,
+        caseScale: 3.08,
         keepCase: true,
-        rest: { x: 13.2, z: 1.5, yaw: -20, pitch: 2, lean: 0, size: 1 },
+        rest: { x: 13.2, z: 1.5, yaw: -32, pitch: 5, lean: -7, size: 1 },
         left: { z: -2.5 },
       });
       preview.follow?.($("color-panel"));
     }
-    preview.show(true, { left: true, right: true });
+    const docked = view !== "raised";
+    preview.show(true, { left: true, right: true }, { left:docked, right:docked, closed:view === "closed" });
   }
+
+  const views = $("case-views").querySelectorAll("button");
+  views.forEach(button => button.onclick = () => {
+    view = button.dataset.view;
+    views.forEach(item => {
+      item.classList.toggle("active", item === button);
+      item.setAttribute("aria-pressed", String(item === button));
+    });
+    renderColor();
+  });
 
   function pickColor(picked) {
     state.budColor = picked;

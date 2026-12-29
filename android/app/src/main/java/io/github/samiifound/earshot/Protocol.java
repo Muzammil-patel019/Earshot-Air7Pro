@@ -101,17 +101,18 @@ final class Protocol {
 
     private static final byte[] AUTH_TOKEN = bytes(0x00, 0xB5, 0x50, 0xA0, 0x69); // same for all
     private static final int TOUCH_AREA = 0x01;
-    // Every touch action the app has a name for; see GESTURE_LABELS in state.js.
-    private static final byte[] TOUCH_ACTIONS =
-            bytes(0x1F, 0x1B, 0x1A, 0x11, 0x0D, 0x0C, 0x0B, 0x0A, 0x08, 0x06, 0x05, 0x04, 0x03, 0x01, 0x00);
-
     /** One message from the buds. Values the app understands are in {@code values}. */
     static final class Message {
-        final int command;
+        final int command, sequence;
         final byte[] payload;
         final Map<String, Object> values = new LinkedHashMap<>();
 
-        Message(int command, byte[] payload) {
+        boolean matches(int expectedCommand, int expectedSequence) {
+            return command == expectedCommand && sequence != 255 && sequence == expectedSequence;
+        }
+
+        Message(int command, int sequence, byte[] payload) {
+            this.sequence = sequence;
             this.command = command;
             this.payload = payload;
         }
@@ -126,7 +127,15 @@ final class Protocol {
         int id;
         boolean selected;
         String name;
-        int[] gains;
+        int[] gains, frequencies;
+
+        boolean compatible(Models model) {
+            if (!model.customEq() || gains.length != EQ_HZ.length) return false;
+            for (int i = 0; i < gains.length; i++) {
+                if (frequencies[i] != model.hz(i) || Math.abs(gains[i]) > EQ_LIMIT) return false;
+            }
+            return true;
+        }
     }
 
     /** Another phone or computer the buds are paired with. */
@@ -157,7 +166,8 @@ final class Protocol {
     // Messages to the buds
 
     synchronized byte[] build(int command, byte... payload) {
-        sequence = sequence % 255 + 1;
+        if (payload.length > 248) throw new IllegalArgumentException("OPO payload too long");
+        sequence = sequence % 250 + 1; // 0xff is reserved for events
         int size = payload.length;
         byte[] out = new byte[9 + size];
         byte[] head = bytes(SYNC, 7 + size, 0, 0, command, command >> 8, sequence, size, size >> 8);
@@ -179,7 +189,7 @@ final class Protocol {
     }
 
     byte[] subscribe() {
-        return build(SUBSCRIBE, bytes(10, 1, 2, 3, 4, 5, 6, 13, 14, 15, 16));
+        return build(SUBSCRIBE, bytes(12, 1, 2, 3, 4, 5, 6, 13, 14, 15, 16, 0xf1, 0xf2));
     }
 
     byte[] spatialType(boolean on) { return build(0x041E, bytes(on ? 1 : 0)); }
@@ -217,18 +227,22 @@ final class Protocol {
     }
 
     byte[] askGestures() {
-        byte[] payload = new byte[TOUCH_ACTIONS.length + 1];
-        payload[0] = (byte) TOUCH_ACTIONS.length;
-        System.arraycopy(TOUCH_ACTIONS, 0, payload, 1, TOUCH_ACTIONS.length);
-        return build(ASK_GESTURES, payload);
+        return build(ASK_GESTURES, bytes(2, 1, 2)); // query both sides
     }
 
     byte[] askFeatures() {
         byte[] payload = new byte[SWITCHES.size() + 1];
-        payload[0] = (byte) SWITCHES.size();
         int at = 1;
-        for (int code : SWITCHES.keySet()) payload[at++] = (byte) code;
-        return build(ASK_FEATURES, payload);
+        for (Map.Entry<Integer, String> entry : SWITCHES.entrySet()) {
+            if (model.supports(entry.getValue())) payload[at++] = entry.getKey().byteValue();
+        }
+        payload[0] = (byte) (at - 1);
+        return build(ASK_FEATURES, Arrays.copyOf(payload, at));
+    }
+
+    byte[] setBassLevel(int level) {
+        if (Math.abs((long) level) > 5) throw new IllegalArgumentException("Bass level");
+        return build(0x041B, bytes(-5, 5, level));
     }
 
     byte[] askVolumeEnhancer() {
@@ -255,6 +269,8 @@ final class Protocol {
     }
 
     byte[] setSwitch(String name, boolean on) {
+        if (model == Models.AIR7_PRO && name.equals("volumeEnhancer"))
+            return build(SET_FEATURE, bytes(9, on ? 1 : 0));
         if (name.equals("volumeEnhancer")) return build(SET_VOLUME_ENHANCER, bytes(on ? 1 : 0));
         return build(SET_FEATURE, bytes(keyOf(SWITCHES, name), on ? 1 : 0));
     }
@@ -290,18 +306,25 @@ final class Protocol {
         return build(SELECT_EQ, bytes(id));
     }
 
+    byte[] deletePreset(int id) {
+        return build(SET_EQ_PRESET, bytes(3, -EQ_LIMIT, EQ_LIMIT, id, 0));
+    }
+
     /** Saves and selects a preset, or makes a new one if there is no id yet. */
-    byte[] setPreset(Integer id, String name, int[] gains) {
+    byte[] setPreset(int id, String name, int[] gains, boolean add) {
         byte[] text = name.getBytes(StandardCharsets.UTF_8);
+        if (id < model.firstCustom() || id > 254 || text.length == 0 || text.length > 64
+                || gains.length != EQ_HZ.length) throw new IllegalArgumentException("Invalid preset");
+        for (int gain : gains) if (gain < -EQ_LIMIT || gain > EQ_LIMIT) throw new IllegalArgumentException("Gain");
         byte[] payload = new byte[6 + text.length + gains.length * 3];
-        byte[] head = bytes(id == null ? 1 : 2, -EQ_LIMIT, EQ_LIMIT, id == null ? 0 : id, text.length);
+        byte[] head = bytes(add ? 1 : 2, -EQ_LIMIT, EQ_LIMIT, id, text.length);
         System.arraycopy(head, 0, payload, 0, 5);
         System.arraycopy(text, 0, payload, 5, text.length);
         int at = 5 + text.length;
         payload[at++] = (byte) gains.length;
         for (int i = 0; i < gains.length; i++) {
-            payload[at++] = (byte) (i == 0 && model == Models.AIR8 ? 62 : EQ_HZ[i]);
-            payload[at++] = (byte) (EQ_HZ[i] >> 8);
+            payload[at++] = (byte) model.hz(i);
+            payload[at++] = (byte) (model.hz(i) >> 8);
             payload[at++] = (byte) gains[i];
         }
         return build(SET_EQ_PRESET, payload);
@@ -323,32 +346,31 @@ final class Protocol {
                     start++;
                     continue;
                 }
-                // From 128 up the length takes more bytes: 7 bits each, low bits first.
-                int length = 0;
-                int shift = 0;
-                int at = start + 1;
-                boolean complete = false;
-                while (at < data.length && shift < 21) {
-                    int value = data[at++] & 0xFF;
-                    length |= (value & 0x7F) << shift;
-                    shift += 7;
-                    if (value < 0x80) {
-                        complete = true;
-                        break;
-                    }
+                // BudsLink uses an unsigned octet even for long preset lists.
+                // Also accept Earshot's older variable-length form when the inner
+                // payload size agrees. Reject bad headers before buffering a body.
+                if (data.length - start < 9) break;
+                int at = start + 2;
+                int length = at(data, start + 1);
+                if (length >= 128 && !validHeader(data, at, length)) {
+                    int high = at(data, at++);
+                    if (high == 0 || high >= 128) { start++; continue; }
+                    if (data.length - at < 7) break;
+                    length = (length & 127) | (high << 7);
                 }
-                if (!complete) {
-                    if (shift < 21) break; // the length itself hasn't fully arrived
-                    start++; // not a real message
-                    continue;
-                }
+                if (!validHeader(data, at, length)) { start++; continue; }
                 if (at + length > data.length) break;
-                if (length >= 7) messages.add(decode(data, at, length));
+                messages.add(decode(data, at, length));
                 start = at + length;
             }
             pending = Arrays.copyOfRange(data, start, data.length);
             return messages;
         }
+    }
+
+    private static boolean validHeader(byte[] data, int offset, int length) {
+        return length >= 7 && data[offset] == 0 && data[offset+1] == 0
+                && (at(data,offset+5) | at(data,offset+6) << 8) == length - 7;
     }
 
     private static int at(byte[] data, int index) {
@@ -363,7 +385,7 @@ final class Protocol {
         int command = at(data, start + 2) | at(data, start + 3) << 8;
         int size = Math.min(at(data, start + 5) | at(data, start + 6) << 8, length - 7);
         byte[] payload = Arrays.copyOfRange(data, start + 7, start + 7 + size);
-        Message message = new Message(command, payload);
+        Message message = new Message(command, at(data, start + 4), payload);
         Map<String, Object> values = message.values;
 
         if (command == PRODUCT && size >= 4 && payload[0] == 0) {
@@ -372,18 +394,25 @@ final class Protocol {
             decodeSwitches(payload, 0, values);
         } else if (command == NEWS) {
             decodeNews(payload, values);
-        } else if (command == BATTERY) {
-            decodeBattery(payload, values);
-        } else if (command == EQ_CHANGED) {
+        } else if (command == BATTERY && size >= 2 && payload[0] == 0) {
+            decodeBattery(from(payload, 1), values);
+        } else if (command == EQ_CHANGED && size > 0) {
             values.put("eqChanged", true);
-        } else if (command == WORN && payload.length > 0 && payload[0] == 0) {
-            boolean worn = false;
-            boolean reported = false;
-            for (int i = 2; i + 1 < payload.length; i += 2) {
-                reported |= (payload[i] == 1 || payload[i] == 2);
-                worn |= (payload[i] == 1 || payload[i] == 2) && payload[i + 1] == 3;
-            }
-            if (reported) values.put("worn", worn);
+            values.put("eqId", at(payload, size > 1 && payload[0] == 0 ? 1 : 0));
+        } else if (command == 0x0506 && size > 0) {
+            decodePresets(from(payload, 1), at(payload, 0), values);
+        } else if (command == 0x0512 && size > 0) {
+            values.put("devices", decodeDevices(payload));
+        } else if (command == 0x0501) {
+            values.put("refreshGestures", true);
+        } else if (command == 0x050E || command == 0x0513 || command == 0x0516 || command == 0x840B) {
+            values.put("refreshDevices", true);
+        } else if (command == 0x0508 || command == 0x8124) {
+            int offset = size == 4 && payload[0] == 0 ? 1 : 0;
+            if (size == offset + 3 && payload[offset] == -5 && payload[offset+1] == 5
+                    && Math.abs(payload[offset+2]) <= 5) values.put("bassLevel", (int) payload[offset+2]);
+        } else if (command == WORN && size >= 2 && payload[0] == 0) {
+            decodeWear(payload, values, false);
         } else if (payload.length < 2 || payload[0] != 0) {
             return message; // the answers below start with a status
         } else if (command == ABILITIES) {
@@ -392,7 +421,7 @@ final class Protocol {
         } else if (command == EQ) {
             values.put("eqId", at(payload, 1));
         } else if (command == EQ_PRESETS) {
-            values.put("eqPresets", decodePresets(from(payload, 2), at(payload, 1)));
+            decodePresets(from(payload, 2), at(payload, 1), values);
         } else if (command == FIRMWARE) {
             values.put("firmware", decodeFirmware(payload));
         } else if (command == COLOR) {
@@ -431,7 +460,7 @@ final class Protocol {
     }
 
     /** For each: selected, lowest, highest, id, name length, name, count, then the bands. */
-    private static List<Preset> decodePresets(byte[] data, int count) {
+    private static void decodePresets(byte[] data, int count, Map<String, Object> values) {
         List<Preset> presets = new ArrayList<>();
         int at = 0;
         for (int i = 0; i < count && at + 5 <= data.length; i++) {
@@ -445,11 +474,16 @@ final class Protocol {
             preset.selected = data[at] == 1;
             preset.name = new String(data, at + 5, nameEnd - at - 5, StandardCharsets.UTF_8).trim();
             preset.gains = new int[(end - bands) / 3];
-            for (int b = 0; b < preset.gains.length; b++) preset.gains[b] = data[bands + b * 3 + 2];
+            preset.frequencies = new int[preset.gains.length];
+            for (int b = 0; b < preset.gains.length; b++) {
+                int pos = bands + b * 3;
+                preset.frequencies[b] = at(data, pos) | at(data, pos + 1) << 8;
+                preset.gains[b] = data[pos + 2];
+            }
             presets.add(preset);
             at = end;
         }
-        return presets;
+        if (presets.size() == count && at == data.length) values.put("eqPresets", presets);
     }
 
     private static void decodeSwitches(byte[] p, int offset, Map<String, Object> values) {
@@ -470,6 +504,21 @@ final class Protocol {
         return 0;
     }
 
+    private static void decodeWear(byte[] payload, Map<String, Object> values, boolean event) {
+        int count = at(payload, 1);
+        if (count < 1 || count > 2 || payload.length < 2 + 2 * count) return;
+        for (int i = 2; i < 2 + 2 * count; i += 2) {
+            int side = payload[i], state = payload[i + 1];
+            if (side != 1 && side != 2) continue;
+            if (state != 0 && state != 3) continue;
+            values.put(side == 1 ? "wornLeft" : "wornRight", state == 3);
+            if (event && state == 0) values.put("fitInterrupted", true);
+        }
+        Object left = values.get("wornLeft"), right = values.get("wornRight");
+        if (Boolean.TRUE.equals(left) || Boolean.TRUE.equals(right)) values.put("worn", true);
+        else if (left != null && right != null) values.put("worn", false);
+    }
+
     private static void decodeNews(byte[] payload, Map<String, Object> values) {
         int kind = payload.length > 0 ? at(payload, 0) : 0;
         if (kind == 0x01 && payload.length >= 3) {
@@ -478,17 +527,23 @@ final class Protocol {
             decodeNoise(at(payload, 1), at(payload, 3), values);
         } else if (kind == 0x04 && payload.length > 1) {
             values.put("fitResult", seal(from(payload, 1)));
-        } else if (kind == 0x02) {
-            for (int i = 3; i < payload.length; i += 2)
-                if (payload[i] == 0) values.put("fitInterrupted", true);
+        } else if (kind == 0x02 && payload.length > 1) {
+            decodeWear(payload, values, true);
+        } else if (kind == 0xf1 || kind == 0xf2) {
+            if (kind == 0xf1 && payload.length >= 5 && payload[2] == TOUCH_AREA
+                    && (payload[1] == 1 || payload[1] == 2) && payload[3] >= 2 && payload[3] <= 4) {
+                values.put("touchSide", (int)payload[1]);
+                values.put("touchType", (int)payload[3]);
+                values.put("touchAction", at(payload, 4));
+            } else values.put("refreshGestures", true);
         } else if (kind == 0x05 && payload.length > 1) {
             values.put("gameMode", payload[1] == 1);
         } else if (kind == 0x0F && payload.length > 1) {
             values.put("spatialAudio", payload[1] == 1);
         } else if (kind == 0x10 && payload.length > 1) {
             values.put("hiRes", payload[1] == 1);
-        } else if (kind == 0x06 && payload.length >= 2) {
-            values.put("devices", decodeDevices(from(payload, 1)));
+        } else if (kind == 6 || kind == 13 || kind == 18 || kind == 19 || kind == 22) {
+            values.put("refreshDevices", true);
         }
     }
 
@@ -503,13 +558,11 @@ final class Protocol {
 
     /** [status], count, then part and level for each. The top bit of a level means charging. */
     private static void decodeBattery(byte[] payload, Map<String, Object> values) {
-        int first = 0;
-        if (payload.length >= 3 && payload[0] == 0 && payload[1] >= 1 && payload[1] <= 4) first = 2;
-        else if (payload.length >= 1 && payload[0] >= 1 && payload[0] <= 4) first = 1;
-
+        if (payload.length < 3 || payload[0] < 1 || payload[0] > 4
+                || payload.length < 1 + 2 * payload[0]) return;
         Battery battery = new Battery();
         boolean known = false;
-        for (int i = first; i + 1 < payload.length; i += 2) {
+        for (int i = 1; i <= 2 * payload[0]; i += 2) {
             int part = at(payload, i);
             int level = at(payload, i + 1) & 0x7F;
             boolean charging = (at(payload, i + 1) & 0x80) != 0;
@@ -517,8 +570,8 @@ final class Protocol {
             known = true;
             if (part == 1 || part == 4) battery.left = level;
             if (part == 2 || part == 4) battery.right = level;
-            if (part == 1) battery.chargingLeft = charging;
-            if (part == 2) battery.chargingRight = charging;
+            if (part == 1 || part == 4) battery.chargingLeft = charging;
+            if (part == 2 || part == 4) battery.chargingRight = charging;
             if (part == 3) {
                 battery.box = level == 0 ? null : level;
                 battery.chargingBox = charging;

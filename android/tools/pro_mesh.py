@@ -58,7 +58,7 @@ n[:,2] /= np.where(z < 0,1.085,1)
 transform(v,xyz,n)
 
 # Loft a continuous curved aluminium paddle with a crowned face and rounded ends.
-rows,cols=52,36
+rows,cols=86,42
 face=[]
 tri=[]
 for i in range(rows+1):
@@ -68,9 +68,12 @@ for i in range(rows+1):
     radius=np.sqrt(max(0,3.85**2-dz**2))
     for j in range(cols+1):
         x=radius*np.sin(np.pi*(j/cols-.5))
-        y=-2.936+.038*x*x
-        nx=.076*x/1.04
-        normal=np.array([nx,-1,0.])
+        # Reflective bevel follows the whole stadium including the end caps.
+        distance=np.hypot(x,dz)
+        bevel=max(0.,distance-3.43)
+        y=-3.19+.038*x*x+bevel*bevel*1.32
+        slope=2.64*bevel/max(distance,1e-6)
+        normal=np.array([(.076+slope)*x/1.04,-1,slope*dz*np.sign(z)])
         normal/=np.linalg.norm(normal)
         face.append([round(1040*x),round(1000*y),round(1000*(z+.085*min(0,z))),511,
                      *np.rint(normal*32767).astype(int),0])
@@ -85,13 +88,16 @@ for index,(v,t) in enumerate(parts('case.bin')):
     xyz=v[:,:3]/1000
     n=v[:,4:7]/32767
     x,y,z=xyz.T
+    # Slightly deeper case and rolled shoulders. Leave the hinge on its axis.
+    y*=1.025
+    n[:,1]/=1.025
     if index==1:
-        z*=1.08
-        n[:,2]/=1.08
+        z*=1.15
+        n[:,2]/=1.15
     if index==0:
         led=(v[:,3]>>8)==8
-        x[led]*=1.13
-        z[led]=-4.3+(z[led]+4.3)*1.18
+        x[led]*=1.25
+        z[led]=-4.3+(z[led]+4.3)*1.06
     transform(v,xyz,n)
     case+=pack(v,t)
 (WEB/'case.bin').write_bytes(case)

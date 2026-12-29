@@ -34,7 +34,13 @@ enum Models {
     boolean air() { return this==AIR7_PRO || this==AIR7 || this==AIR8; }
     boolean altNoise() { return this==ONEPLUS4 || this==ENCO3; }
     boolean fit() { return air() || this==WIRELESS5 || this==ONEPLUS4; }
-    boolean factory() { return air() || this==WIRELESS3 || this==WIRELESS5; }
+    int firstCustom() { return this == ONEPLUS4 ? 3 : 4; }
+    boolean customEq() { return air() || this == ONEPLUS4; }
+    int hz(int index) {
+        return index == 0 && (this == AIR8 || this == ONEPLUS4) ? 62 : Protocol.EQ_HZ[index];
+    }
+    boolean bassLevel() { return this == WIRELESS3 || this == ONEPLUS4; }
+    boolean factory() { return customEq() || this==WIRELESS3 || this==WIRELESS5; }
     int modeCode(String mode) {
         if (this==OTHER) throw new IllegalStateException();
         if (altNoise()) {
@@ -67,7 +73,8 @@ enum Models {
             case "gameMode": return true;
             case "dualEnabled": return this!=WIRELESS3;
             case "autoAnswer": case "windNoise": case "findPhone": return air() || this==WIRELESS5;
-            case "dynamicBass": case "voiceEnhancement": case "volumeEnhancer":
+            case "dynamicBass": return bassLevel() || this==AIR7_PRO || this==AIR7 || this==WIRELESS5;
+            case "voiceEnhancement": case "volumeEnhancer":
                 return this==AIR7_PRO || this==AIR7 || this==WIRELESS5;
             case "spatialAudio": return this!=ENCO3;
             case "hiRes": case "inEar": return air() || this==ONEPLUS4;
@@ -85,10 +92,11 @@ enum Models {
             case 3: return frame.length>=11 && supports(Protocol.SWITCHES.getOrDefault(frame[9]&255,""));
             case 4: return frame.length>=12 && (frame[9]==1 || air());
             case 5: return fit();
-            case 6: return factory();
-            case 7: return supports("volumeEnhancer");
+            case 6: return factory() && frame.length == 10 && (frame[9]&255) <= (this == ONEPLUS4 ? 2 : 3);
+            case 7: return this!=AIR7_PRO && supports("volumeEnhancer");
             case 11: return supports("dualEnabled");
-            case 24: return air();
+            case 24: return customEq() && frame.length>=14 && (frame[12]&255)>=firstCustom();
+            case 27: return bassLevel() && frame.length==12 && frame[9]==-5 && frame[10]==5 && Math.abs(frame[11])<=5;
             case 30: return frame.length==10 && supports("spatialAudio");
             default: return false;
         }

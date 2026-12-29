@@ -9,6 +9,8 @@ import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -27,6 +29,9 @@ final class AudioOutputs {
     private static final UUID LEVEL = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb");
     private BluetoothGatt pending;
     private String battery = "";
+    private final ArrayDeque<BluetoothGattCharacteristic> unread = new ArrayDeque<>();
+    private final ArrayList<String> readings = new ArrayList<>();
+    private BluetoothGattCharacteristic active;
 
     AudioOutputs(Context context, Runnable changed) {
         this.context=context;
@@ -87,28 +92,63 @@ final class AudioOutputs {
         return true;
     }
 
-    // One explicit standard Battery Service request, always closed on completion or timeout.
-    private final Runnable timeout=()->finish(pending,-1);
+    // BAS permits several instances. Android allows only one outstanding GATT
+    // read, so read them in service order without guessing left/right labels.
+    private final Runnable timeout=()->finish(pending);
     private void closeRead() {
         main.removeCallbacks(timeout);
+        active=null;
+        unread.clear();
+        readings.clear();
         if (pending!=null) {
             try { pending.close(); } catch (RuntimeException ignored) {}
             pending=null;
         }
     }
-    private void finish(BluetoothGatt g,int pct) {
+    private void finish(BluetoothGatt g) {
         if (g==null || g!=pending) return;
+        battery=readings.isEmpty() ? "Unavailable" : String.join(" · ", readings);
         closeRead();
-        battery=pct>=0 && pct<=100 ? pct+"%" : "Unavailable";
         changed.run();
     }
+
+    private void readNext(BluetoothGatt g) {
+        while ((active=unread.poll())!=null) {
+            try {
+                if (g.readCharacteristic(active)) return;
+            } catch (RuntimeException ignored) {}
+        }
+        finish(g);
+    }
+
+    static String usableAddress(AudioDeviceInfo d) {
+        String address=d.getAddress();
+        if (address==null) return null;
+        address=address.toUpperCase(java.util.Locale.ROOT);
+        return BluetoothAdapter.checkBluetoothAddress(address) && !address.equals("02:00:00:00:00:00")
+                && !address.equals("00:00:00:00:00:00") ? address : null;
+    }
+
+    private BluetoothDevice batteryDevice(BluetoothAdapter adapter) {
+        String address=usableAddress(selected);
+        if (address!=null) return adapter.getRemoteDevice(address);
+        // Some Android builds redact the address. Only accept a unique bonded name.
+        String name=name().trim();
+        if (name.isEmpty()) return null;
+        BluetoothDevice match=null;
+        for (BluetoothDevice d : adapter.getBondedDevices()) {
+            if (!name.equalsIgnoreCase(d.getName())) continue;
+            if (match!=null) return null;
+            match=d;
+        }
+        return match;
+    }
+
     boolean readBattery(BluetoothAdapter adapter) {
         if (selected==null || adapter==null || pending!=null) return false;
         try {
-            String addr=selected.getAddress();
-            if (!BluetoothAdapter.checkBluetoothAddress(addr)) return false;
-            BluetoothDevice remote=adapter.getRemoteDevice(addr);
-            if (remote.getBondState()!=BluetoothDevice.BOND_BONDED) return false;
+            BluetoothDevice remote=batteryDevice(adapter);
+            if (remote==null || remote.getBondState()!=BluetoothDevice.BOND_BONDED) return false;
             pending=remote.connectGatt(context,false,new BluetoothGattCallback() {
                 @Override public void onConnectionStateChange(BluetoothGatt g,int status,int state) {
                     main.post(()->{
@@ -116,23 +156,34 @@ final class AudioOutputs {
                         try {
                             if (status==0 && state==BluetoothProfile.STATE_CONNECTED && g.discoverServices()) return;
                         } catch (RuntimeException ignored) {}
-                        finish(g,-1);
+                        finish(g);
                     });
                 }
                 @Override public void onServicesDiscovered(BluetoothGatt g,int status) {
                     main.post(()->{
                         if (g!=pending) return;
                         try {
-                            BluetoothGattService s=g.getService(BAS);
-                            BluetoothGattCharacteristic c=s==null ? null : s.getCharacteristic(LEVEL);
-                            if (status==0 && c!=null && g.readCharacteristic(c)) return;
+                            if (status==BluetoothGatt.GATT_SUCCESS) {
+                                for (BluetoothGattService service : g.getServices()) {
+                                    if (!BAS.equals(service.getUuid())) continue;
+                                    BluetoothGattCharacteristic c=service.getCharacteristic(LEVEL);
+                                    if (c!=null && (c.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ)!=0)
+                                        unread.add(c);
+                                }
+                                readNext(g);
+                                return;
+                            }
                         } catch (RuntimeException ignored) {}
-                        finish(g,-1);
+                        finish(g);
                     });
                 }
                 @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value,int status) {
                     int pct=status==0 && value!=null && value.length>0 ? value[0]&255 : -1;
-                    main.post(()->finish(g,pct));
+                    main.post(()->{
+                        if (g!=pending || active!=c) return;
+                        if (pct>=0 && pct<=100) readings.add(pct+"%");
+                        readNext(g);
+                    });
                 }
                 @SuppressWarnings("deprecation")
                 @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int status) {
