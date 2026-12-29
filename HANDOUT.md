@@ -1,5 +1,11 @@
 # Earshot Pro Android handout
 
+## Test20 intake before implementation
+
+The Test19 Android 17 log contains three failed secure opens followed by successful fallback connections and verified profiles. Socket reads then fail after 3–4 seconds. Last commands were colour twice and noise once. The 3, 6 and 12 second retry schedule worked. The log cannot identify the party closing the socket or prove a particular command caused the failure.
+
+Keep normal discovery and the Test19 signing identity. On repeated drops, isolate profile verification from discovery, log whether the socket survives without more requests, and limit automatic retries while retaining Android media controls and manual retry. Never simulate battery or listening data.
+
 ## Test19 build and verification
 
 Earshot-Pro-Test19.apk is version 3.1.0-test19, code 32, package `io.github.muzammilpatel.air7pro.test7`. This is a signing change only. Preserve this package and signer for subsequent builds. Test18 cannot be upgraded in place. Save anything important before uninstalling the old package.
