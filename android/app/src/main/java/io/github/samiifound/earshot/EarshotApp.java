@@ -426,6 +426,8 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** Bluetooth news from Android, also while the app is closed. */
     void onBluetooth(String action, BluetoothDevice device) {
+        if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)
+                || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) outputs.refreshPaired();
         if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
             boolean isBuds = missing() == null && device != null && device.equals(link.findBuds());
             if (!isBuds) return;

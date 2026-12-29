@@ -4,10 +4,10 @@
   const { $, api, state } = app;
 
   const PLACES = [
-    ["listening", "How long you listen each day"],
-    ["noise_control", "Noise cancelling and transparency"],
+    ["devices", "Choose a pair or add a Bluetooth device"],
+    ["noise_control", "Audio tools, noise control and gestures"],
     ["equalizer", "Bass, voices and your hearing profile"],
-    ["device_controls", "What a tap does, and touch lock"],
+    ["listening", "How long you listen each day"],
   ];
   const STEPS = [
     {
@@ -23,7 +23,7 @@
     {
       picture: "list",
       title: () => "The buttons below",
-      text: () => "Hold one to see its name. Everything else is in Settings, at the top right.",
+      text: () => "Find more options in Settings at the top right.",
     },
     {
       picture: null,
@@ -88,9 +88,6 @@
     }
     if (!modal.classList.contains("open")) return;
     askAndroid();
-    $("welcome-list").querySelectorAll(".welcome-item").forEach((el,i) => {
-      el.hidden=!!state.standard && ["noise_control","device_controls"].includes(PLACES[i][0]);
-    });
     const step = steps[at];
     const extra = step.extra?.();
     $("welcome-title").textContent = step.title();

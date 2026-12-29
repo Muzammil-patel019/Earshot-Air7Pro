@@ -2,17 +2,28 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test2** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
+**3.1.0-test3** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
 
 <p align="center">
-  <img width="30%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
-  <img width="30%" alt="Racing Green earbuds and case in the colour picker" src="docs/pro-colour.png">
-  <img width="30%" alt="Standard Bluetooth media controls" src="docs/bluetooth-audio.png">
+  <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
+  <img width="23%" alt="Connected and paired Bluetooth devices" src="docs/devices.png">
+  <img width="23%" alt="Racing Green earbuds and case in the colour picker" src="docs/pro-colour.png">
+  <img width="23%" alt="Standard Bluetooth media controls" src="docs/bluetooth-audio.png">
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Racing Green is the default. Metallic Grey, Glory Beige and Fiery Red are also available.
 
-## What's new in test2
+## What's new in test3
+
+The floating dock keeps **Home**, **Devices**, **Sound**, **EQ** and **Stats** visible on every Bluetooth audio profile.
+
+- **Devices** shows connected media outputs and paired Bluetooth audio devices. Use **+** to pair in Android. Allow Nearby devices to see saved pairs. The refresh icon reloads the list.
+- **Select** chooses a connected device for Earshot to monitor. Tap its name for Home. The selected card shows reported charge levels and quick noise controls when available. On compatible models, open **Sound → Device controls** to customise gestures and automatic playback.
+- **Connect** opens Android Bluetooth settings. Tap the saved device there and enable media audio. Earshot remembers that choice for the running session and monitors it when Android exposes the output. For example, if only the iQOO TWS 1e is connected, a paired Air 7 Pro can still appear under **Paired devices**.
+- **Switch audio output** opens the system media picker on supported Android 14+ phones and falls back to Bluetooth settings. Android controls playback routing separately from the device Earshot monitors.
+- **Sound** on a standard Bluetooth device gives access to volume, stereo checks, EQ and the hearing profile.
+
+## Earlier changes in test2
 
 - **Settings → Bluetooth check** sends read requests for battery, ANC, switches, gestures and saved EQ on a verified Air 7 Pro. Each result shows the round-trip time for a decoded reply, a refusal, an empty result or a timeout. These times measure the control connection, not audio latency. No addresses or audio are uploaded.
 - **Settings → Stereo check** plays a quiet half-second tone on the chosen side. Pause music first, start at low volume and check that the selected Bluetooth device is the media output. Earshot checks the route before playing each block. Android mono audio, hearing effects and the earbuds’ own processing can mix channels.
@@ -24,7 +35,7 @@ These previews use simulated data. The 3D display adapts Earshot's existing mesh
 
 1. Pair the earbuds in Android Bluetooth settings and connect them for media audio. Close other earbud control apps while testing.
 2. Open Earshot Pro. Allow Nearby devices on Android 12 or newer. Notifications support the background connection.
-3. Check **Settings → Bluetooth audio**. If multiple outputs are listed, select the pair to monitor. Android still controls where music plays.
+3. Open **Devices** and select the pair to monitor. Use **Switch audio output** to choose where music plays.
 4. Look for **Verified · 064C12** under Earbuds for the Air 7 Pro. This means the hardware ID matched. Open the charging case to check its level. If the Android audio screen remains, try **Settings → Device controls → Retry** when available.
 5. Run **Bluetooth check** and change ANC once. Check that switching modes on a stem updates the screen. For the fit test, pause playback and wear both buds. Remove both earbuds before trying the loud Find my buds sound.
 
@@ -41,7 +52,9 @@ These previews use simulated data. The 3D display adapts Earshot's existing mesh
 | OPPO Enco Air3 Pro | `065C10` | Noise levels, game mode and multipoint |
 | Other Bluetooth media outputs | Android audio | Play/pause, previous/next, media volume, optional battery query, phone EQ, hearing profile and estimated foreground listening time |
 
-The app uses Android's A2DP and Bluetooth LE audio output list. An output must be connected. The stereo check also works on standard outputs. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Multiple readable services appear in service order without guessing the identity of each battery. If the address is hidden, Earshot requires a unique paired name match. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and phone settings are shared across outputs.
+Earshot uses Android's A2DP, LE Audio and hearing aid outputs. It also lists identifiable paired audio accessories using their Bluetooth class, advertised services and names. Devices with incomplete metadata may appear only once connected. Known watches and fitness bands are excluded. The app does not scan unpaired devices. Android handles pairing. A connected media output is required for controls.
+
+All five realme models in the referenced BudsLink OPO profiles have dedicated controls. Other realme audio models and other brands use Android audio where available. The stereo check also works on standard outputs. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Multiple readable services appear in service order without guessing the identity of each battery. If the address is hidden, Earshot requires a unique paired name or alias match. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and phone settings are shared across outputs.
 
 ## Air 7 Pro
 
@@ -75,11 +88,11 @@ Run the standalone checks with a JDK from the repository root.
 ```sh
 mkdir -p /tmp/earshot-tests
 src=android/app/src/main/java/io/github/samiifound/earshot
-javac -d /tmp/earshot-tests "$src/Models.java" "$src/Protocol.java" "$src/Battery.java" android/tools/ProChecks.java
+javac -d /tmp/earshot-tests "$src/Models.java" "$src/Protocol.java" "$src/Battery.java" "$src/AudioCatalog.java" android/tools/ProChecks.java
 java -cp /tmp/earshot-tests io.github.samiifound.earshot.ProChecks
 ```
 
-The tests feed synthetic fragmented, concatenated, malformed and long frames through the parser. They cover sequence matching, wear and touch events, multi-device updates and the signed bass range. They check model selection, command restrictions, battery, ANC, presets, EQ and fit results. The web UI can be exercised with simulated bridge responses, Python Playwright and Chromium. This writes screenshots in the working directory.
+The tests feed synthetic fragmented, concatenated, malformed and long frames through the parser. They cover sequence matching, wear and touch events, multi-device updates and the signed bass range. They check model selection, command restrictions, battery, ANC, presets, EQ and fit results. The device list checks include hidden addresses, duplicate names, aliases, fallback selection and reconnection. The web UI can be exercised with simulated bridge responses, Python Playwright and Chromium. This writes screenshots in the working directory.
 
 ```sh
 mkdir -p android/build/ui

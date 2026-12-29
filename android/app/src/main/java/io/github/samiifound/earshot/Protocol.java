@@ -179,7 +179,7 @@ final class Protocol {
     static boolean proName(String name) {
         if (name == null) return false;
         String compact = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
-        return compact.startsWith("realmebudsair7pro") || compact.startsWith("budsair7pro")
+        return compact.contains("realmebudsair7pro") || compact.startsWith("budsair7pro")
                 || compact.equals("rma2407");
     }
 

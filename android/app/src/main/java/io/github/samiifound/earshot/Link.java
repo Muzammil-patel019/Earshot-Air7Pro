@@ -160,7 +160,8 @@ final class Link {
             for (BluetoothDevice device : adapter.getBondedDevices()) {
                 if (address != null) {
                     if (!device.getAddress().equalsIgnoreCase(address)) continue;
-                } else if (!Models.compact(device.getName()).equals(name)) continue;
+                } else if (!Models.compact(device.getName()).equals(name)
+                        && !Models.compact(AudioOutputs.alias(device)).equals(name)) continue;
                 if (best != null) return null; // ambiguous redacted route
                 best = device;
             }

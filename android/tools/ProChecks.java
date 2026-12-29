@@ -23,7 +23,41 @@ public final class ProChecks {
         check(messages.size() == 1 && messages.get(0).command == cmd);
         return messages.get(0).values;
     }
+    static void checkCatalog() {
+        AudioCatalog.Pair pro = new AudioCatalog.Pair(1, "AA", "realme Buds Air7 Pro", "My earbuds");
+        AudioCatalog.Pair iqoo = new AudioCatalog.Pair(2, "BB", "iQOO TWS 1e", null);
+        List<AudioCatalog.Pair> paired = Arrays.asList(pro, iqoo);
+        AudioCatalog.Route first = new AudioCatalog.Route(7, "bb", "Headphones");
+        AudioCatalog.Route second = new AudioCatalog.Route(8, null, "MY EARBUDS");
+        check(AudioCatalog.match(first, paired) == iqoo);
+        check(AudioCatalog.match(second, paired) == pro);
+        check(AudioCatalog.match(new AudioCatalog.Route(9, "CC", pro.name), paired) == null);
+        AudioCatalog.Pair duplicate = new AudioCatalog.Pair(3, "DD", "My earbuds", null);
+        check(AudioCatalog.match(second, Arrays.asList(duplicate,pro)) == null);
+        check(AudioCatalog.match(new AudioCatalog.Route(9, null, ""), paired) == null);
+        check(AudioCatalog.select(Arrays.asList(first, second), paired, "AA", 7) == 8);
+        check(AudioCatalog.select(Arrays.asList(second, first), paired, "BB", 8) == 7);
+        check(AudioCatalog.select(Arrays.asList(second, first), paired, null, 7) == 7);
+        AudioCatalog.Route renamed = new AudioCatalog.Route(12, "AA", "My realme Buds Air7 Pro");
+        List<AudioCatalog.Route> routes = Arrays.asList(first, renamed);
+        check(AudioCatalog.select(routes, paired, null, -1) == 12);
+        check(AudioCatalog.select(routes, paired, "CC", 7) == 7);
+        check(AudioCatalog.select(routes, paired, "AA", 8) == 12);
+        check(AudioCatalog.select(java.util.Collections.emptyList(), paired, "AA", 12) == -1);
+        check(AudioCatalog.looksLikeAudio(iqoo.name));
+        check(AudioCatalog.looksLikeAudio("realme Buds T310"));
+        check(AudioCatalog.looksLikeAudio("realme TechLife Studio H1"));
+        check(AudioCatalog.looksLikeAudio("realme Pocket Bluetooth Speaker"));
+        check(!AudioCatalog.looksLikeAudio("realme GT"));
+        check(AudioCatalog.watch("realme Watch 5"));
+        check(AudioCatalog.watch("realme Band 2"));
+        check(!AudioCatalog.watch("realme Buds Wireless 5 ANC"));
+        check(AudioCatalog.kind("realme Buds Wireless 3").equals("neckband"));
+        check(AudioCatalog.kind(renamed.name).equals("air7pro"));
+        check(AudioCatalog.kind("iQOO TWS 1e").equals("buds"));
+    }
     public static void main(String[] args) {
+        checkCatalog();
         check(Protocol.proName("realme Buds Air7 Pro"));
         check(Protocol.proName("Realme Buds Air 7 Pro"));
         check(!Protocol.proName("realme Buds Air 7"));

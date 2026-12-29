@@ -13,13 +13,13 @@
   document.querySelectorAll("[data-media]").forEach(b => b.onclick = async () => {
     if (!(await api()?.media_key(b.dataset.media))) app.showToast("No Bluetooth media output available.");
   });
-  const left = $("tone-left"), right = $("tone-right");
-  for (const button of [left, right]) button.onclick = async () => {
-    left.disabled = right.disabled = true;
+  const channels = document.querySelectorAll("[data-channel]");
+  for (const button of channels) button.onclick = async () => {
+    channels.forEach(b => b.disabled = true);
     button.classList.add("btn-solid");
-    const ok = await api()?.check_channel(button === right);
+    const ok = await api()?.check_channel(button.dataset.channel === "right");
     button.classList.remove("btn-solid");
-    left.disabled = right.disabled = false;
+    channels.forEach(b => b.disabled = false);
     if (!ok) app.showToast("Pause playback and check your audio output and volume.");
   };
   let previous = "";
@@ -53,6 +53,15 @@
     $("output-choice").value=String(s.outputId);
     $("media-volume").textContent="Media volume · "+(s.mediaVolume??0)+" / "+(s.mediaMax??0);
     $("media-progress").value=s.mediaMax ? s.mediaVolume*100/s.mediaMax : 0;
+    $("sound-output").textContent=s.outputName || "Connect a Bluetooth device";
+    $("sound-volume").textContent=$("media-volume").textContent;
+    $("sound-progress").value=$("media-progress").value;
+    document.querySelector("#phone-sound .media-volume").hidden=!(s.outputId >= 0);
+    document.querySelector("#phone-sound [data-channel]").closest(".row").hidden=!(s.outputId >= 0);
+    $("phone-sound").hidden=verified;
+    $("sec-anc").hidden=$("device-effects").hidden=!verified;
+    $("controls-shortcut").hidden=!(verified && (s.airControls || s.inEar!=null || s.findPhone!=null || s.autoAnswer!=null));
+    $("controls-summary").textContent=s.airControls ? "Gestures and earbud settings" : "Earbud settings";
     $("battery-read").disabled=!!s.readingBattery;
     const reported = [["L",s.battery?.left],["R",s.battery?.right],["Case",s.battery?.case]].filter(([,pct])=>pct!=null);
     $("media-battery").textContent=s.readingBattery ? "Checking…" : (s.vendor && reported.length ? reported.map(([part,pct])=>part+" "+pct+"%").join(" · ") : s.standardBattery || "Requires Bluetooth Battery Service");
@@ -68,6 +77,6 @@
         $(id).closest(".row").hidden=s.connected && (!verified || s[key]==null || (id==="sw-vol-enhancer" && s.productId===0x066812));
       $("sec-anc").inert=!verified;
     }
-    if (basic && ["device_controls","connections","noise_control"].includes(s.page)) app.navigateTo("home");
+    if (basic && ["device_controls","connections"].includes(s.page)) app.navigateTo("home");
   };
 })();

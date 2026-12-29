@@ -105,6 +105,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     protected void onResume() {
         super.onResume();
         page.onResume();
+        app.outputs.refreshPaired();
         onChanged(); // a permission or Bluetooth may have changed meanwhile
     }
 
@@ -340,7 +341,27 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                 app.setGesture(arguments.getString(0), arguments.getString(1), arguments.getInt(2), done);
                 return;
             case "output_select":
-                app.outputs.choose(arguments.getInt(0));
+                done.done(app.outputs.choose(arguments.getInt(0)));
+                return;
+            case "refresh_outputs":
+                app.outputs.refreshPaired();
+                break;
+            case "connect_paired":
+                if (!app.outputs.preferPaired(arguments.getInt(0))) {
+                    done.done(false);
+                    return;
+                }
+                open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                break;
+            case "switch_playback":
+                if (Build.VERSION.SDK_INT >= 34) {
+                    try {
+                        if (android.media.MediaRouter2.getInstance(this).showSystemOutputSwitcher()) break;
+                    } catch (RuntimeException unavailable) {
+                        // Some phone builds only provide their Bluetooth settings.
+                    }
+                }
+                open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
                 break;
             case "standard_battery":
                 done.done(app.readStandardBattery());
@@ -550,6 +571,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
         }
         for (int i = 0; i < permissions.length; i++) {
             if (!permissions[i].equals(Manifest.permission.BLUETOOTH_CONNECT)) continue;
+            app.outputs.refreshPaired();
             if (results[i] == PackageManager.PERMISSION_GRANTED) {
                 app.reconnect();
             } else if (!shouldShowRequestPermissionRationale(permissions[i])) {

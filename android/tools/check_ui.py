@@ -25,6 +25,9 @@ with sync_playwright() as driver:
     page.evaluate("""__budsUpdate({
         productId:0x064c12, connected:true, vendor:true, hasAnc:true, airControls:true,
         battery:{left:76,right:90,case:88}, outputName:"realme Buds Air 7 Pro",
+        outputs:[{id:2,name:"realme Buds Air 7 Pro",kind:"air7pro",transport:"A2DP"},
+                 {id:3,name:"iQOO TWS 1e",kind:"buds",transport:"A2DP"}],
+        pairedOutputs:[{key:42,name:"realme Buds Wireless 5 ANC",kind:"neckband"}],
         outputId:2, standard:false, abilities:{eq:true,ring:true}, ancMode:"ANC_SMART",
         hardwareEq:4, devicePresets:[{id:4,name:"Late night",gains:[1,2,0,-1,0,1],selected:true},
           {id:5,name:"Office",gains:[0,1,0,0,0,0],selected:false}],
@@ -40,6 +43,40 @@ with sync_playwright() as driver:
 
     page.wait_for_timeout(1400)
     page.screenshot(path='home.png')
+    dock = page.locator('.nav-pill .nav-item span')
+    assert dock.all_text_contents() == ['Home','Devices','Sound','EQ','Stats']
+    assert all(el.is_visible() for el in dock.all())
+    page.locator('[data-page=devices]').click()
+    page.wait_for_timeout(750)
+    assert page.locator('.device-card').count() == 2
+    assert page.locator('#paired-cards .row').count() == 1
+    assert page.is_visible('#add-device')
+    assert page.inner_text('#device-battery') == 'L 76% · R 90% · Case 88%'
+    page.screenshot(path='devices.png')
+    page.evaluate("BudsApp.applyTheme({mode:'Light'})")
+    page.set_viewport_size({'width':320,'height':700})
+    page.wait_for_timeout(500)
+    page.screenshot(path='devices-small.png')
+    assert page.evaluate('document.querySelector("#page-devices").scrollWidth <= 320')
+    assert page.evaluate("""[...document.querySelectorAll('.nav-pill span')].every(el =>
+        el.offsetWidth <= el.parentElement.offsetWidth && getComputedStyle(el).opacity == '1')""")
+    page.evaluate("BudsApp.applyTheme({mode:'Dark'})")
+    page.set_viewport_size({'width':393,'height':852})
+    page.locator('.device-mode[data-mode=OFF]').click()
+    assert page.evaluate("calls.at(-1)") == ['set_anc_mode','OFF']
+    assert page.get_attribute('.device-mode[data-mode=OFF]','aria-pressed') == 'true'
+    page.locator('.device-mode[data-mode=ANC]').click()
+    assert page.evaluate("calls.at(-1)") == ['set_anc_mode','ANC_SMART']
+    page.locator('.device-card:not(.selected) .device-heading').click()
+    assert page.evaluate("calls.at(-1)") == ['output_select',3]
+    page.locator('#paired-cards .row').click()
+    assert page.evaluate("calls.at(-1)") == ['connect_paired',42]
+    page.locator('#route-picker').click()
+    assert page.evaluate("calls.at(-1)") == ['switch_playback']
+    page.locator('.device-shortcuts button').first.click()
+    assert page.locator('#page-device_controls').is_visible()
+    page.locator('#btn-back').click()
+    assert page.is_visible('#page-noise_control')
     view('color', 2800)
     for pose in ('docked', 'closed'):
         page.locator('[data-view='+pose+']').click()
@@ -70,8 +107,10 @@ with sync_playwright() as driver:
     view('noise_control')
     page.locator('#bass-level').select_option('-3')
     assert page.evaluate('calls.at(-1)') == ['bass_level',-3]
-    page.evaluate("""__budsUpdate({standard:true,deviceName:"Wireless headphones",outputName:"Wireless headphones",vendor:false,hasAnc:false,
-        outputKind:"Bluetooth · LE",productId:null,devicePresets:null,standardBattery:"85% · 82%",battery:{},
+    page.evaluate("""__budsUpdate({standard:true,deviceName:"iQOO TWS 1e",outputName:"iQOO TWS 1e",vendor:false,hasAnc:false,
+        outputs:[{id:3,name:"iQOO TWS 1e",kind:"buds",transport:"A2DP"}], outputId:3,
+        pairedOutputs:[{key:23,name:"realme Buds Air 7 Pro",kind:"air7pro"}],
+        outputKind:"Bluetooth · A2DP",productId:null,devicePresets:null,standardBattery:"85% · 82%",battery:{},
         mediaVolume:5,mediaMax:15,fitAvailable:false,factoryAvailable:false,abilities:{}})""")
     view('home')
     assert page.locator('#media-panel').is_visible()
@@ -81,6 +120,46 @@ with sync_playwright() as driver:
     page.locator("#tone-right").click()
     assert page.evaluate("calls.at(-1)") == ["check_channel", True]
     assert not page.locator("#link-row").is_visible()
+    view('devices')
+    assert page.is_visible('#paired-cards .row')
+    assert not page.locator('.device-mode').count()
+    assert page.is_visible('#nav-glide')
+    assert 'realme Buds Air 7 Pro' in page.inner_text('#paired-cards')
+    page.locator('#paired-cards .row').click()
+    assert page.evaluate("calls.at(-1)") == ['connect_paired',23]
+    page.locator('#refresh-outputs').click()
+    assert page.evaluate("calls.at(-1)") == ['refresh_outputs']
+    # A second output joins while the current selection stays unchanged.
+    page.evaluate('''__budsUpdate({outputs:[...BudsApp.state.outputs,
+        {id:8, name:'realme Buds Air 7 Pro',kind:'air7pro',transport:'LE Audio'}],pairedOutputs:[]})''')
+    assert page.locator('.device-card').count() == 2
+    assert 'iQOO TWS 1e' in page.inner_text('.device-card.selected')
+    assert not page.is_visible('#paired-group')
+    page.locator('.device-card:not(.selected) .device-heading').click()
+    assert page.evaluate("calls.at(-1)") == ['output_select',8]
+    page.locator('#add-device').click()
+    assert page.evaluate("calls.at(-1)") == ['open_bluetooth']
+    view('noise_control')
+    assert page.is_visible('#phone-sound') and not page.is_visible('#sec-anc')
+    page.locator('#phone-sound [data-channel=left]').click()
+    assert page.evaluate("calls.at(-1)") == ['check_channel', False]
+    page.locator('#phone-sound [data-goto=devices]').click()
+    page.evaluate('__budsUpdate({missing:"permission",pairedOutputs:[]})')
+    assert page.is_visible('#device-fix') and page.is_visible('.device-card')
+    page.locator('#device-fix').click()
+    assert page.evaluate("calls.at(-1)") == ["fix","permission"]
+    page.evaluate('__budsUpdate({outputs:[],outputId:-1,connected:false,standard:false,missing:"pairing"})')
+    assert page.is_visible("#device-message") and not page.is_visible("#route-picker")
+    page.evaluate('__budsUpdate({missing:"bluetooth"})')
+    page.locator('#device-fix').click()
+    assert page.evaluate("calls.at(-1)") == ["fix","bluetooth"]
+    page.evaluate('__budsUpdate({missing:"pairing"})')
+    page.evaluate("""__budsUpdate({pairedOutputs:[{key:11,name:'<i>Bluetooth</i> long name',kind:'buds'}]})""")
+    assert not page.locator('#paired-cards i').count()
+    assert not page.is_visible('#device-message') and page.is_visible('#paired-cards')
+    page.set_viewport_size({'width':320, 'height':650})
+    assert page.evaluate('document.querySelector("#page-devices").scrollWidth <= 320')
+    assert all(el.is_visible() for el in dock.all())
     assert not errors, errors
     browser.close()
 server.shutdown()

@@ -55,7 +55,7 @@
 
   // Shows a change at once, then puts back the last accepted value if the earbuds didn't get it.
   const pendingSettings = {};
-  Object.assign(app, { setSwitch, setSegment, sendSetting, renderDetails, renderConnectionHeader });
+  Object.assign(app, { setSwitch, setSegment, sendSetting, selectAncMode, renderDetails, renderConnectionHeader });
 
   function sendSetting(key, next, render, call) {
     if (!state.connected) {
@@ -327,6 +327,7 @@
       btn.setAttribute("aria-pressed", String(sel));
     });
 
+    app.renderDeviceModes();
     noise.setMode(group, smart, state.connected);
     if (draggingStrength) return;
     if (smart && !prefersReducedMotion()) startDrift();
@@ -935,6 +936,7 @@
     swapWords($("topbar-title"), $(`page-${state.page}`).dataset.title || state.deviceName);
     const isHome = state.page === "home";
     $("topbar-status").hidden = !isHome;
+    $("add-device").hidden = state.page !== "devices";
     $("btn-rename").hidden = !isHome || !state.connected || state.productId !== 0x064c12;
     $("btn-reconnect").hidden = !isHome || state.connected || !!state.missing;
     $("btn-back").hidden = !app.parentOf(state.page);
@@ -957,7 +959,8 @@
     }
     if (state.page === "about" || state.page === "color") api()?.refresh_details();
     if (state.page === "color") renderColor();
-    if (state.page === "noise_control") {
+    if (state.page === "devices") api()?.refresh_outputs();
+    if (state.page === "noise_control" && state.hasAnc) {
       renderAncMode();
       noise.play();
     }
@@ -1002,6 +1005,7 @@
     renderConnections();
     renderDetails();
     app.renderAudio();
+    app.renderDevices();
     app.renderHardware();
   }
 
