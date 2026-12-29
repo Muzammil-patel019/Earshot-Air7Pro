@@ -31,3 +31,7 @@ Home and the icon dock use the original arrangement. Open the device picker besi
 - APK signature, alignment, launcher, embedded UI assets and matching test3 signing certificate verified. The SHA-256 digest is `ae62f51d247c6f109bfc98de5e8e57fc472c7b0722df64cfd3a2c40701cf0d8c`.
 
 The iQOO 15 and physical earbuds were unavailable. The phone checks above remain necessary to confirm the reported symptom and real Bluetooth operation.
+
+## Test5 intake before implementation
+
+The Android 17 report copied from test4 includes repeated reason 4 exits, some labelled JavaCrash. The list has no exception class, message, stack frame or per-exit version. The header in test4 identifies the reporting build. Some entries may refer to an earlier build or another process. Keep the original layout and settings. Investigate the native launch, Bluetooth and notification paths. Improve local crash capture and distinguish historical exits from trace evidence before attributing a cause. Verify the upgrade signature and regression tests.
