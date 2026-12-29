@@ -188,6 +188,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private Integer hardwareEq;
     private String linkReport;
     private boolean checkingLink;
+    private int checkGeneration;
     private ChannelCheck channelCheck;
     private String equalizerStatus = "off";
     private int alertedAt = 100; // the level of the last low-battery alert
@@ -494,6 +495,7 @@ public class EarshotApp extends Application implements Link.Listener {
             devicePresets = null;
             hardwareEq = null;
             linkReport = null;
+            checkGeneration++;
             checkingLink = false;
             devices = Collections.emptyList();
             ringing = false;
@@ -613,37 +615,24 @@ public class EarshotApp extends Application implements Link.Listener {
             done.done(false);
             return;
         }
+        final int generation = ++checkGeneration;
         checkingLink = true;
         linkReport = null;
         changed();
         link.submit(new Link.Job() {
-            final List<String> results = new ArrayList<>();
-
-            void probe(String label, byte[] frame, int response, String key) {
-                long start = SystemClock.elapsedRealtime();
-                Protocol.Message reply = link.ask(frame, response);
-                long elapsed = SystemClock.elapsedRealtime() - start;
-                String status;
-                if (reply == null) status = "no reply";
-                else if (reply.isRefusal()) status = "declined";
-                else if (key == null ? reply.values.isEmpty() : !reply.values.containsKey(key))
-                    status = "no data";
-                else status = elapsed + " ms";
-                results.add(label + " · " + status);
-            }
+            private String results;
 
             @Override boolean run() {
-                Protocol p = link.protocol;
-                probe("Battery", p.askBattery(), Protocol.BATTERY, "battery");
-                probe("Noise control", p.askNoise(), Protocol.NOISE, "ancMode");
-                probe("Features", p.askFeatures(), Protocol.FEATURES, null);
-                if (p.model.air()) probe("Gestures", p.askGestures(), Protocol.GESTURES, "gestures");
-                if (p.model.customEq()) probe("Saved EQ", p.askPresets(), Protocol.EQ_PRESETS, "eqPresets");
+                results = new BluetoothCheck(link::ask).run(link.protocol);
                 return link.isConnected();
             }
 
             @Override void done(boolean ok) {
-                if (ok) linkReport = String.join("\n", results);
+                if (generation != checkGeneration) {
+                    done.done(false);
+                    return;
+                }
+                if (ok) linkReport = results;
                 checkingLink = false;
                 done.done(ok);
                 changed();
@@ -1634,7 +1623,18 @@ public class EarshotApp extends Application implements Link.Listener {
     }
 
     void copyConnection() {
-        copyReport(diagnostics.header() + link.report());
+        StringBuilder report = new StringBuilder(diagnostics.header()).append(link.report());
+        report.append("\n\nBluetooth check\n");
+        if (!connected || !link.isConnected() || !link.verified()) {
+            report.append("No verified control connection");
+        } else {
+            report.append(String.format(Locale.ROOT, "Verified profile %06X\n", link.protocol.model.id));
+            if (checkingLink) report.append("In progress");
+            else if (linkReport == null) report.append("Not run on this connection");
+            else report.append(linkReport);
+            report.append("\n\n").append(BluetoothCheck.versions(firmware));
+        }
+        copyReport(report.toString());
     }
 
     private void copyReport(String report) {

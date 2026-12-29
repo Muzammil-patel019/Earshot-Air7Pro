@@ -58,6 +58,12 @@ public final class ProChecks {
     }
     public static void main(String[] args) {
         checkCatalog();
+        String versions = "\0\3" + "1,2,1.1.0.85,2,2,1.1.0.86,3,2,1.0.1,1,1,other\0";
+        Map<?, ?> firmware = (Map<?, ?>) receive(Protocol.FIRMWARE, versions.chars().toArray()).get("firmware");
+        check("1.1.0.85".equals(firmware.get("left")));
+        check("1.1.0.86".equals(firmware.get("right")));
+        check("1.0.1".equals(firmware.get("case")));
+        check(((Map<?, ?>) receive(Protocol.FIRMWARE, 0, 0).get("firmware")).isEmpty());
         check(Protocol.proName("realme Buds Air7 Pro"));
         check(Protocol.proName("Realme Buds Air 7 Pro"));
         check(!Protocol.proName("realme Buds Air 7"));

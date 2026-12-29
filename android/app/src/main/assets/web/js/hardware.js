@@ -65,6 +65,11 @@
 
   app.renderHardware = () => {
     $("link-row").hidden = !s.hasAnc;
+    $("copy-connection").disabled = !!s.checkingLink;
+    $("connection-hint").textContent = !s.hasAnc ? "Recent connections and disconnects" :
+      s.checkingLink ? "Copy will be available when the check finishes." :
+      s.linkReport ? "Includes test results, reported firmware and connection history." :
+      "Tap Test above to include results with firmware and connection history.";
     $("check-link").disabled = !!(s.checkingLink || s.fitRunning || s.ringing);
     $("link-report").textContent = s.checkingLink ? "Waiting for earbud replies…" :
       s.linkReport || "Measure control response times without changing settings.";

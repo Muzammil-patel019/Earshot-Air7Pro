@@ -72,6 +72,19 @@ def exercise(browser, apk, scenario):
             })""", verified)
             assert page.locator("#media-panel").is_visible() != verified
             assert page.locator("#topbar-status-text").inner_text() == ("Connected" if verified else "Android audio")
+            if verified:
+                page.evaluate("BudsApp.navigateTo('app_settings')")
+                assert "Tap Test" in page.locator("#connection-hint").inner_text()
+                page.locator("#check-link").click(timeout=6000)
+                assert page.evaluate("window.lastCall") == "check_link"
+                page.evaluate("__budsUpdate({checkingLink:true})")
+                assert page.locator("#copy-connection").is_disabled()
+                page.evaluate("__budsUpdate({checkingLink:false, linkReport:'Firmware · 42 ms'})")
+                assert "test results" in page.locator("#connection-hint").inner_text()
+                assert page.locator("#link-report").inner_text() == "Firmware · 42 ms"
+                page.locator("#copy-connection").click(timeout=6000)
+                assert page.evaluate("window.lastCall") == "copy_connection"
+                page.evaluate("__budsUpdate({linkReport:null}); BudsApp.navigateTo('home')")
             if not verified:
                 page.evaluate("BudsApp.navigateTo('app_settings')")
                 page.locator("#copy-connection").click(timeout=4000)

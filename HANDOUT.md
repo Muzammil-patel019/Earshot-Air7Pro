@@ -57,3 +57,18 @@ Keep the Air 7 Pro connected, open Earshot and play audio. Check whether the con
 The owner supplied the same test5 session twice. Count this as one observation. The socket opened in 134 ms and the hardware profile was verified 2.594 seconds later. Android reassigned the media port at 110.428 seconds and Earshot recognized the same Bluetooth address. No close or retry appears in that history. The report cannot confirm uninterrupted playback, individual control responses or installed firmware.
 
 Test5 keeps Bluetooth check results onscreen and copies only the event history. Include the current check results and available firmware versions in the copied report. Distinguish an unrun check from a timeout, keep Copy passive, and prevent results from a previous device appearing as current. Preserve the existing UI and transport behavior.
+
+## Test6 diagnostics
+
+3.1.0-test6 (version code 19) uses the same package ID and signing certificate as test5. This update adds a firmware query to the existing read-only test and leaves automatic discovery, connection handling and the dock unchanged.
+
+1. Install over test5. Connect the Air 7 Pro and wait for the verified controls. Keep the charging case open if you want to check whether its firmware is available.
+2. Open **Settings → Bluetooth check → Test**. Wait for the six Air 7 Pro results. Reply times are for control commands. They do not measure playback latency.
+3. Tap **Bluetooth report → Copy**. Review the report before sharing. It includes recent connection events, the verified profile code, test results and numeric firmware versions received during this connection. Other version formats can be viewed under **About Earshot Pro**. A missing case version can mean the case has not reported one.
+4. Copy does not contact the earbuds. After a disconnect the previous test results are cleared. If controls are unavailable, Copy still provides the event history. Crash reports remain separate.
+
+The owner’s test5 log contains no firmware versions. The earlier realme Link screenshot shows 1.1.0.85. Test fixtures use synthetic replies and do not establish what is installed now.
+
+### Test6 verification
+
+All 11 Android 14 Robolectric tests and 295 protocol and device selection checks passed. Simulated RFCOMM and audio callbacks, six packaged browser scenarios and the UI suite passed. These cover an empty firmware reply, distinct left and right versions, cleared device results, the Test and Copy buttons and Android audio fallback. Checked alignment, signing certificate, launcher and 32 web assets. APK SHA-256 is `12393d228aa9b9639053e77566fdf1ce85dc70f9c5a2a841f982f1f6176db8ec`. Physical testing on Android 17 with the Air 7 Pro is still needed.

@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test5** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
+**3.1.0-test6** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -13,7 +13,13 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Racing Green is the default. Metallic Grey, Glory Beige and Fiery Red are also available.
 
-## What's new in test5
+## What's new in test6
+
+With the earbuds connected, open **Settings → Bluetooth check → Test**. When the results appear, tap **Bluetooth report → Copy** just below them. The report includes the verified profile code, the latest check on this connection, available firmware versions for the left bud, right bud and case, and recent connection events. A time in milliseconds means a response decoded successfully. A missing response, a refusal and an empty reply are listed separately.
+
+Copying alone does not run a check. If you only need the connection history, Copy still works when Android audio is the only available option. After disconnecting, run Test again on the new connection. Only numeric versions separated by dots appear in the copied report. For other formats, see **Settings → About Earshot Pro**. No firmware is installed or changed.
+
+## Connection handling in test5
 
 - A separate Bluetooth Low Energy disconnect no longer closes the classic earbud control socket. Earshot keeps that socket when Android assigns a different media port to the same visible Bluetooth address. A different or hidden address still requires a fresh connection when the route changes.
 - Repeated short control connections back off between retries, up to one minute. Standard Android media controls remain available when Android has an audio route.
@@ -38,7 +44,7 @@ See the [Android handout](HANDOUT.md) for the launch report and verification not
 
 ## Earlier changes in test2
 
-- **Settings → Bluetooth check** sends read requests for battery, ANC, switches, gestures and saved EQ on a verified Air 7 Pro. Each result shows the round-trip time for a decoded reply, a refusal, an empty result or a timeout. These times measure the control connection, not audio latency. No addresses or audio are uploaded.
+- **Settings → Bluetooth check** sends read requests for battery, ANC, switches, gestures, saved EQ and firmware on a verified Air 7 Pro. Each result shows the round-trip time for a decoded reply, a refusal, an empty result or a timeout. These times measure the control connection, not audio latency. No addresses or audio are uploaded.
 - **Settings → Stereo check** plays a quiet half-second tone on the chosen side. Pause music first, start at low volume and check that the selected Bluetooth device is the media output. Earshot checks the route before playing each block. Android mono audio, hearing effects and the earbuds’ own processing can mix channels.
 - **Settings → Earbud sensors** shows per-ear wear reports and the most recent supported tap or hold when firmware sends them. Unknown wear states stay unknown.
 - **Equalizer → Saved on earbuds** lets you add, select, replace, rename and delete named six-band presets. The list appears after a successful device reply. Selecting or saving a curve resets phone EQ to flat to avoid applying it twice. Choose an inactive preset and confirm twice to delete it. The separate **Keep it on your buds** switch still manages the reserved `EarshotPro` curve.

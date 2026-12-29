@@ -108,6 +108,63 @@ public class ConnectionTest {
         }
     }
 
+    private String copyConnection() {
+        app.copyConnection();
+        return app.getSystemService(ClipboardManager.class).getPrimaryClip()
+                .getItemAt(0).getText().toString();
+    }
+
+    @Test public void copiedReportUsesOnlyCurrentProfileAndSafeVersions() {
+        app.onLink(true);
+        assertTrue(copyConnection().contains("Not run on this connection"));
+        Protocol.Message reply = new Protocol.Message(Protocol.FIRMWARE, 1, new byte[0]);
+        java.util.Map<String, String> versions = new java.util.HashMap<>();
+        versions.put("left", "1.1.0.85");
+        versions.put("right", ADDRESS);
+        reply.values.put("firmware", versions);
+        app.onMessage(reply);
+        setField(app, "linkReport", "Noise control · 44 ms");
+        String report = copyConnection();
+        assertTrue(report.contains("Verified profile 064C12"));
+        assertTrue(report.contains("Noise control · 44 ms"));
+        assertTrue(report.contains("left · 1.1.0.85"));
+        assertTrue(report.contains("right · see About"));
+        assertTrue(report.contains("case · unavailable"));
+        assertFalse(report.contains(ADDRESS));
+        app.onLink(false);
+        assertTrue(copyConnection().contains("No verified control connection"));
+        app.onLink(true);
+        String next = copyConnection();
+        assertFalse(next.contains("1.1.0.85"));
+        assertFalse(next.contains("44 ms"));
+        assertTrue(next.contains("Not run on this connection"));
+    }
+
+    @Test public void checkReadsOnlySupportedQueriesAndDistinguishesEmptyFirmware() {
+        java.util.List<Integer> commands = new java.util.ArrayList<>();
+        BluetoothCheck check = new BluetoothCheck((frame, response) -> {
+            int command = (frame[4] & 255) | (frame[5] & 255) << 8;
+            commands.add(command);
+            assertEquals(command | 0x8000, response);
+            if (response == Protocol.BATTERY) return null;
+            if (response == Protocol.NOISE) return new Protocol.Message(response, 1, new byte[]{1});
+            Protocol.Message reply = new Protocol.Message(response, 1, new byte[]{0});
+            if (response == Protocol.FIRMWARE) reply.values.put("firmware", java.util.Collections.emptyMap());
+            if (response == Protocol.FEATURES) reply.values.put("inEar", false);
+            return reply;
+        });
+        String result = check.run(link.protocol);
+        assertEquals(java.util.Arrays.asList(0x0106, 0x010c, 0x010d, 0x0108, 0x0122, 0x0105), commands);
+        assertTrue(result.contains("Battery · no reply"));
+        assertTrue(result.contains("Noise control · declined"));
+        assertTrue(result.contains("Features · 0 ms"));
+        assertTrue(result.contains("Firmware · no data"));
+        commands.clear();
+        link.protocol.model = Models.WIRELESS3;
+        check.run(link.protocol);
+        assertEquals(java.util.Arrays.asList(0x0106, 0x010c, 0x010d, 0x0105), commands);
+    }
+
     @Test public void localReportPreservesCauseAndFramesWithoutMessagesOrAddresses() {
         LastCrash crash = new LastCrash(app);
         crash.track(link);
