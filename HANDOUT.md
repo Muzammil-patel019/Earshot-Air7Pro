@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test19 signing change before implementation
+
+The owner approved creating a new signing key and reinstalling because the Test18 private key is unavailable. Keep the Test18 package ID and features. Build Test19 as version code 32. A one-time uninstall is required, which removes local app data. Keep the new signing backup and password outside Git. Future updates must use the same package and new key with an increasing version code.
+
 ## Test18 build and verification
 
 Earshot-Pro-Test18.apk is version 3.1.0-test18, code 31. The Test17 signing certificate and package `io.github.muzammilpatel.air7pro.test7` match. APK SHA-256 is `612835fc5966a2e64eec2f18cce7a0a730ef92cf8e1f6442af7a29b652ab680e`. The cumulative local patch starts at 94f6db1. No remote release was made.
