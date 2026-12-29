@@ -166,7 +166,8 @@ public class EarshotApp extends Application implements Link.Listener {
             wantedNoise = null;
             link.route(outputs.current());
             if (connected) onLink(false);
-            if (outputs.current() != null && mayConnect()) link.wake();
+            // The link worker checks permissions and bonded devices off the launch thread.
+            if (outputs.current() != null && (open || option("background"))) link.wake();
             if (outputs.current() == null) testingHearing = false;
             applyEqualizer();
         }

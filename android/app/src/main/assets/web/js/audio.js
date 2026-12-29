@@ -60,8 +60,9 @@
     document.querySelector("#phone-sound [data-channel]").closest(".row").hidden=!(s.outputId >= 0);
     $("phone-sound").hidden=verified;
     $("sec-anc").hidden=$("device-effects").hidden=!verified;
-    $("controls-shortcut").hidden=!(verified && (s.airControls || s.inEar!=null || s.findPhone!=null || s.autoAnswer!=null));
-    $("controls-summary").textContent=s.airControls ? "Gestures and earbud settings" : "Earbud settings";
+    const controls = verified && (s.airControls || s.inEar!=null || s.findPhone!=null || s.autoAnswer!=null);
+    $("nav-controls").hidden=!controls;
+    $("nav-glide").style.setProperty("--items",controls ? 4 : 3);
     $("battery-read").disabled=!!s.readingBattery;
     const reported = [["L",s.battery?.left],["R",s.battery?.right],["Case",s.battery?.case]].filter(([,pct])=>pct!=null);
     $("media-battery").textContent=s.readingBattery ? "Checking…" : (s.vendor && reported.length ? reported.map(([part,pct])=>part+" "+pct+"%").join(" · ") : s.standardBattery || "Requires Bluetooth Battery Service");
@@ -77,6 +78,6 @@
         $(id).closest(".row").hidden=s.connected && (!verified || s[key]==null || (id==="sw-vol-enhancer" && s.productId===0x066812));
       $("sec-anc").inert=!verified;
     }
-    if (basic && ["device_controls","connections"].includes(s.page)) app.navigateTo("home");
+    if ((!controls && s.page==="device_controls") || (basic && s.page==="connections")) app.navigateTo("home");
   };
 })();

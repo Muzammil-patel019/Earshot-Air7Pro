@@ -401,6 +401,11 @@
   let count = 0;
   let finish = "green";
   const painters = [];
+  // The Android host opens this gate after the first UI frame is ready.
+  let enable;
+  const ready = new Promise(resolve => { enable = resolve; });
+  window.__enableModels = () => enable();
+  if (!window.EarshotAndroid) requestAnimationFrame(window.__enableModels);
 
   // Every picture of the buds changes colour together.
   app.paintBuds = (name) => {
@@ -420,14 +425,8 @@
     { scale, rest, left = {}, only = null, caseScale = 0, keepCase = false },
   ) {
     const id = `buds${count++}`;
-    // MainActivity asks for the flat version if the page was stopped twice.
-    const gl =
-      location.search !== "?flat" &&
-      canvas.getContext("webgl", {
-        alpha: true,
-        antialias: true,
-        powerPreference: "low-power",
-      });
+    let gl;
+    canvas.classList.add("is-missing");
     const buds = {
       left: { sign: -1, home: { ...rest, x: -rest.x, yaw: -rest.yaw, lean: -rest.lean, ...left } },
       right: { sign: 1, home: { ...rest } },
@@ -613,16 +612,39 @@
         })
         .catch(fail);
     }
-    if (gl) {
-      start();
-      new ResizeObserver(redraw).observe(canvas);
-      canvas.addEventListener("webglcontextlost", (e) => {
-        e.preventDefault();
-        kit = null;
+    function initialize() {
+      try {
+        gl = canvas.getContext("webgl", {
+          alpha: true, antialias: true, powerPreference: "low-power",
+        });
+        if (!gl) return fail();
+        if (window.ResizeObserver) new ResizeObserver(redraw).observe(canvas);
+        canvas.addEventListener("webglcontextlost", (e) => {
+          e.preventDefault();
+          kit = null;
+          fail();
+        });
+        canvas.addEventListener("webglcontextrestored", start);
+        start();
+      } catch {
         fail();
+      }
+    }
+
+    // The disconnected home screen only shows status orbs. Wait for actual buds.
+    let requestModel;
+    const requested = new Promise(resolve => { requestModel = resolve; });
+    if (!caseScale) requestModel();
+    if (location.search === "?flat") fail();
+    else Promise.all([ready, requested]).then(() => {
+      if (!window.IntersectionObserver) return initialize();
+      const observer = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        requestAnimationFrame(initialize);
       });
-      canvas.addEventListener("webglcontextrestored", start);
-    } else fail();
+      observer.observe(canvas);
+    });
 
     // The buds can be spun by hand.
     canvas.addEventListener("pointerdown", (e) => {
@@ -678,6 +700,7 @@
     }
 
     function show(on, present, docked = {}) {
+      if (on) requestModel();
       waiting = null;
       if (caseScale && !kit && !missing) {
         waiting = [on, present, docked]; // don't let the opening play unseen

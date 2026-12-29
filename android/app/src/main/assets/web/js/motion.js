@@ -94,6 +94,7 @@
       first ||
       reduced() ||
       document.hidden ||
+      !el.checkVisibility ||
       !el.checkVisibility({ visibilityProperty: true })
     ) {
       if (!el._leaving) el.textContent = text;

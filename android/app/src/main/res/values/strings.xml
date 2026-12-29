@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Earshot Pro</string>
-    <string name="version">3.1.0-test3</string>
+    <string name="version">3.1.0-test4</string>
     <string name="website">https://github.com/Muzammil-patel019/Earshot-Air7Pro</string>
     <string name="buds_name">realme Buds Air 7 Pro</string>
 
@@ -45,4 +45,9 @@
     <string name="widget_unknown">\u2013</string>
     <string name="widget_choose">Switch to %1$s</string>
     <string name="map_label">Earbuds</string>
+    <string name="launching">Opening Earshot…</string>
+    <string name="launch_flat">Opening without 3D…</string>
+    <string name="launch_failed">Earshot could not display the app. Check that Android System WebView is enabled and up to date, then retry.</string>
+    <string name="launch_retry">Retry</string>
+    <string name="launch_bluetooth">Bluetooth settings</string>
 </resources>

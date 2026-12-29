@@ -25,11 +25,14 @@ import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -62,7 +65,14 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
 
     private EarshotApp app;
     private WebView page;
-    private static int stops; // of the page, by Android. After two it goes on without 3D
+    private FrameLayout root;
+    private View startup;
+    private TextView status;
+    private boolean flat;
+    private boolean resumed;
+    private static final int START_LIMIT_MS = 15000;
+    private final Runnable load = () -> loadPage(false);
+    private final Runnable timeout = () -> recover(page, "timeout");
     private boolean pageReady;
     private EarshotApp.Done cameraAnswer;
     private final Map<String, String> sent = new HashMap<>();
@@ -70,33 +80,81 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     private int bottom;
 
     @Override
-    @SuppressLint("SetJavaScriptEnabled") // it only ever loads the app's own files
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         app = EarshotApp.of(this);
-
-        page = new WebView(this);
-        page.setBackgroundColor(getColor(isLight() ? R.color.background_light : R.color.background_dark));
-        page.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        page.setVerticalScrollBarEnabled(false);
-        page.getSettings().setJavaScriptEnabled(true);
-        page.getSettings().setAllowFileAccess(false);
-        page.getSettings().setAllowContentAccess(false);
-        page.getSettings().setTextZoom(
-                Math.min(130, Math.round(getResources().getConfiguration().fontScale * 100)));
-        page.setWebViewClient(new AppFiles());
-        page.setWebChromeClient(new Camera());
-        page.addJavascriptInterface(new Bridge(), "EarshotAndroid");
-        setContentView(page);
+        setContentView(R.layout.launch);
+        root = findViewById(R.id.root);
+        startup = findViewById(R.id.startup);
+        status = findViewById(R.id.start_status);
+        findViewById(R.id.start_retry).setOnClickListener(v -> loadPage(false));
+        findViewById(R.id.start_bluetooth).setOnClickListener(v ->
+                open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         drawBehindBars();
         applyTheme();
-        page.loadUrl("https://" + HOST + "/index.html" + (stops > 1 ? "?flat" : ""));
+        // Let Android draw a native frame before starting the WebView provider.
+        root.postOnAnimation(() -> root.post(load));
+    }
+
+    @SuppressLint("SetJavaScriptEnabled") // it only ever loads the app's own files
+    private void loadPage(boolean without3d) {
+        if (isDestroyed() || isFinishing()) return;
+        discardPage();
+        flat = without3d;
+        startup.setVisibility(View.VISIBLE);
+        status.setText(flat ? R.string.launch_flat : R.string.launching);
+        findViewById(R.id.start_actions).setVisibility(View.GONE);
+        try {
+            page = new WebView(this);
+            page.setBackgroundColor(background());
+            page.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            page.setVerticalScrollBarEnabled(false);
+            page.getSettings().setJavaScriptEnabled(true);
+            page.getSettings().setAllowFileAccess(false);
+            page.getSettings().setAllowContentAccess(false);
+            page.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
+            page.getSettings().setTextZoom(
+                    Math.min(130, Math.round(getResources().getConfiguration().fontScale * 100)));
+            page.setWebViewClient(new AppFiles());
+            page.setWebChromeClient(new Camera());
+            page.addJavascriptInterface(new Bridge(page), "EarshotAndroid");
+            root.addView(page, 0, new FrameLayout.LayoutParams(-1, -1));
+            if (resumed) root.postDelayed(timeout, START_LIMIT_MS);
+            page.loadUrl("https://" + HOST + "/index.html" + (flat ? "?flat" : ""));
+        } catch (RuntimeException unavailable) {
+            android.util.Log.e("Earshot", "Cannot start WebView", unavailable);
+            showFailure();
+        }
+    }
+
+    private void discardPage() {
+        root.removeCallbacks(timeout);
+        pageReady = false;
+        WebView old = page;
+        page = null;
+        if (old != null) {
+            root.removeView(old);
+            old.destroy();
+        }
+    }
+
+    private void recover(WebView failed, String reason) {
+        if (failed == null || failed != page || isDestroyed() || isFinishing()) return;
+        android.util.Log.w("Earshot", "WebView startup: " + reason + ", flat=" + flat);
+        if (flat) showFailure();
+        else loadPage(true);
+    }
+
+    private void showFailure() {
+        discardPage();
+        startup.setVisibility(View.VISIBLE);
+        status.setText(R.string.launch_failed);
+        findViewById(R.id.start_actions).setVisibility(View.VISIBLE);
     }
 
     @Override
     protected void onStart() {
         super.onStart();
-        page.resumeTimers();
         app.watch(this);
         app.setOpen(true);
     }
@@ -104,14 +162,21 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     @Override
     protected void onResume() {
         super.onResume();
-        page.onResume();
+        resumed = true;
+        if (page != null) {
+            page.onResume();
+            if (startup.getVisibility() == View.VISIBLE) root.postDelayed(timeout, START_LIMIT_MS);
+        }
         app.outputs.refreshPaired();
         onChanged(); // a permission or Bluetooth may have changed meanwhile
     }
 
     @Override
     protected void onPause() {
-        page.onPause();
+        // Permission dialogs can pause the activity for as long as the user needs.
+        resumed = false;
+        root.removeCallbacks(timeout);
+        if (page != null) page.onPause();
         super.onPause();
     }
 
@@ -119,13 +184,13 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     protected void onStop() {
         app.unwatch(this);
         app.setOpen(false);
-        page.pauseTimers();
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
-        page.destroy();
+        root.removeCallbacks(load);
+        discardPage();
         super.onDestroy();
     }
 
@@ -138,6 +203,10 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     @Override
     @SuppressWarnings("deprecation") // the replacement needs Android 13
     public void onBackPressed() {
+        if (!pageReady) {
+            moveTaskToBack(true);
+            return;
+        }
         page.evaluateJavascript("window.__back?.()", new ValueCallback<String>() {
             @Override
             public void onReceiveValue(String handled) {
@@ -158,7 +227,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().setDecorFitsSystemWindows(false);
         }
-        page.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -180,6 +249,10 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
         run("window.__insets?.(" + Math.round(top / density) + "," + Math.round(bottom / density) + ")");
     }
 
+    private int background() {
+        return getColor(isLight() ? R.color.background_light : R.color.background_dark);
+    }
+
     private boolean isLight() {
         String choice = app.themeChoice();
         if (!choice.equals("auto")) return choice.equals("light");
@@ -190,12 +263,17 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     @SuppressWarnings("deprecation") // the replacement needs Android 11
     private void applyTheme() {
         boolean light = isLight();
-        page.setBackgroundColor(getColor(light ? R.color.background_light : R.color.background_dark));
+        if (page != null) page.setBackgroundColor(background());
+        startup.setBackgroundColor(background());
+        int foreground = light ? Color.BLACK : Color.WHITE;
+        status.setTextColor(foreground);
+        ((TextView) findViewById(R.id.start_title)).setTextColor(foreground);
         View decor = getWindow().getDecorView();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            decor.getWindowInsetsController().setSystemBarsAppearance(light ? bars : 0, bars);
+            WindowInsetsController controller = decor.getWindowInsetsController();
+            if (controller != null) controller.setSystemBarsAppearance(light ? bars : 0, bars);
         } else {
             decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -255,22 +333,41 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             return true; // the page never leaves itself; links go through Bridge
         }
 
-        /** Android may stop a hidden page to free memory. Without this it would close the app too. */
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            pageReady = false;
-            stops++;
-            recreate();
+            recover(view, "renderer exited");
             return true;
         }
 
         @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            if (request.isForMainFrame()) root.post(() -> recover(view, "main page unavailable"));
+        }
+
+        @Override
         public void onPageFinished(WebView view, String url) {
+            if (page != view || pageReady) return;
             pageReady = true;
             sent.clear();
             applyTheme();
             sendInsets();
             onChanged();
+            // A completed navigation alone says nothing about JS startup or the first painted frame.
+            view.evaluateJavascript("window.__earshotStarted === true", ok -> {
+                if (view != page) return;
+                if (!"true".equals(ok)) {
+                    recover(view, "initial render failed");
+                    return;
+                }
+                view.postVisualStateCallback(1, new WebView.VisualStateCallback() {
+                    @Override public void onComplete(long requestId) {
+                        if (view != page) return;
+                        root.removeCallbacks(timeout);
+                        startup.setVisibility(View.GONE);
+                        run("window.__enableModels()");
+                    }
+                });
+            });
         }
     }
 
@@ -308,16 +405,20 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     // What the page can call
 
     private final class Bridge {
+        private final WebView owner;
+        Bridge(WebView owner) { this.owner = owner; }
+
         @JavascriptInterface
         public void call(final int id, final String method, final String arguments) {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    if (owner != page) return;
                     try {
                         handle(method, new JSONArray(arguments), new EarshotApp.Done() {
                             @Override
                             public void done(boolean ok) {
-                                MainActivity.this.run("window.__answer(" + id + "," + ok + ")");
+                                if (owner == page) MainActivity.this.run("window.__answer(" + id + "," + ok + ")");
                             }
                         });
                     } catch (JSONException | IllegalArgumentException e) {

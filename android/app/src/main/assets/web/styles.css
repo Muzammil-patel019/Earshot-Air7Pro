@@ -2,6 +2,7 @@
 
 body {
   background: var(--bg);
+  background-image: radial-gradient(ellipse at 70% 20%, #37947813, transparent 65%);
   font-size: 14px;
   line-height: 1.45;
 }
@@ -92,20 +93,22 @@ body {
   stroke-linejoin: round;
 }
 
-@media (max-width: 359px) {
+#btn-rename { width: 42px; color: var(--text-2); }
+#btn-rename svg { width: 18px; height: 18px; }
+@media (max-width: 410px) {
   #btn-reconnect {
     gap: 0;
     font-size: 0; /* only its icon, so the name fits */
   }
 }
 
-/* One labelled dock for every audio profile. */
+/* Home floats on its own, next to a pill with the other pages. */
 .bar {
   position: absolute;
   z-index: 20;
   left: 50%;
-  bottom: calc(10px + var(--inset-bottom, 0px));
-  width: min(100% - 18px, 470px);
+  bottom: calc(12px + var(--inset-bottom, 0px));
+  width: min(100% - 32px, 380px);
   height: 60px;
   translate: -50% 0;
   display: flex;
@@ -125,18 +128,22 @@ body {
   pointer-events: none;
 }
 
-.nav-pill {
+.nav-home,
+.nav-pill,
+#device-picker {
   position: relative;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
-  background: linear-gradient(to bottom, #ffffff0b, transparent 60%),
-    color-mix(in srgb, var(--surface-2) 89%, transparent);
+  background: linear-gradient(165deg, #ffffff10, transparent 60%),
+    color-mix(in srgb, var(--surface-2) 64%, transparent);
   backdrop-filter: blur(22px) saturate(1.3);
   box-shadow: var(--bar-shadow), inset 0 0 0 1px var(--edge-mid);
   pointer-events: auto;
 }
 
 /* A thin outline, lit at two opposite corners */
+#device-picker::before,
+.nav-home::before,
 .nav-settings::before,
 .nav-pill::before {
   content: "";
@@ -160,7 +167,7 @@ body {
 .nav-pill {
   flex: 1;
   min-width: 0;
-  padding: 3px;
+  padding: 6px;
   display: flex;
 }
 
@@ -173,6 +180,18 @@ body {
   border-radius: var(--radius-pill);
   touch-action: manipulation;
   transition: background-color var(--t-state);
+}
+.nav-item.nav-home {
+  flex: none;
+  width: 60px;
+}
+#device-picker {
+  width: 46px;
+  height: 46px;
+}
+.nav-home.active, .nav-glide {
+  background: linear-gradient(165deg, #ffffff29, transparent 60%, #ffffff0c), var(--hair);
+  box-shadow: inset 0 0 0 1px var(--edge-lit), inset 0 1px 5px #ffffff26;
 }
 .nav-item.nav-settings {
   flex: none;
@@ -193,11 +212,9 @@ body {
 
 .nav-glide {
   position: absolute;
-  inset: 3px auto 3px 3px;
-  width: calc((100% - 6px) / 5);
+  inset: 6px auto 6px 6px;
+  width: calc((100% - 12px) / var(--items, 4));
   border-radius: var(--radius-pill);
-  background: linear-gradient(170deg, #ffffff30, transparent 58%, #ffffff15), var(--surface-3);
-  box-shadow: inset 0 0 0 1px var(--edge-lit), inset 0 1px 5px #ffffff30, 0 2px 6px #0002;
   opacity: 0;
   transition:
     transform var(--t-page) var(--soft),
@@ -240,28 +257,6 @@ body {
 
 .duo {
   scale: 0.9;
-}
-
-.nav-pill .nav-item {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  color: var(--text-2);
-  color: color-mix(in srgb, var(--text-2) 75%, var(--text));
-  transition: color var(--t-state);
-}
-.nav-pill .nav-item.active { color: var(--text); }
-.nav-pill .duo, .welcome-item .duo {
-  stroke: currentColor;
-  stroke-width: 1.75;
-  width: 21px;
-  height: 21px;
-}
-.nav-pill span {
-  font-size: clamp(11px, 3vw, 12px);
-  line-height: 1.1;
-  font-weight: 550;
 }
 
 .duo {
@@ -2169,6 +2164,15 @@ button.tray-cell:active {
   height: 190px;
   margin-bottom: 14px;
 }
+/* Keep a small still image in the introduction if 3D is unavailable. */
+.welcome-model { position: relative; }
+.welcome-stills { display: none; position: absolute; inset: 0; }
+#welcome-buds.is-missing:not([hidden]) + .welcome-stills {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.welcome-stills img { width: 33%; max-height: 90%; object-fit: contain; }
 #welcome-buds[hidden] {
   display: none;
 }
@@ -2440,7 +2444,7 @@ body.other-model #home-stage:after {content:"";height:100px;width:100px;border:1
   .device-card, #paired-cards { padding-inline: 13px; }
   #phone-sound .row:has([data-channel]) { align-items: flex-start; flex-direction: column; }
 }
-#page-devices .rows, #phone-sound .rows, #controls-shortcut {
+#page-devices .rows, #phone-sound .rows {
   border-radius: var(--radius-panel);
   background: var(--surface-1);
 }
@@ -2448,3 +2452,22 @@ body.other-model #home-stage:after {content:"";height:100px;width:100px;border:1
 .device-art.case.grey { filter: grayscale(1); }
 .device-art.case.gold { filter: grayscale(1) sepia(.55) brightness(1.25); }
 .device-art.case.red { filter: hue-rotate(192deg) saturate(1.7); }
+
+
+/* Translucent surfaces sit over the app background, with a fine rim in either theme. */
+@supports (color: color-mix(in srgb, white, transparent)) {
+  .panel:not(.modal-card), .tray, #page-devices .rows, #phone-sound .rows {
+    background-color: color-mix(in srgb, var(--surface-1) 58%, transparent);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .device-card.selected { box-shadow: inset 0 0 0 1px #42b89350; }
+  .nav-item.nav-settings {
+    background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+}
+@media (max-width: 359px) {
+  .topbar { padding-inline: 14px 10px; }
+  .topbar-title { font-size: 18px; }
+  #btn-rename { width: 36px; }
+}

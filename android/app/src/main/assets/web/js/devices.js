@@ -104,7 +104,7 @@
     label.append(battery);
     if (state.hasAnc && state.connected && !state.standard) card.append(quickModes());
     const shortcuts = node("div", "device-shortcuts");
-    const controls = !$("controls-shortcut").hidden;
+    const controls = !$("nav-controls").hidden;
     shortcuts.append(
       action("btn", controls ? "Device controls" : "Media controls",
         () => app.navigateTo(controls ? "device_controls" : "home")),
@@ -128,7 +128,7 @@
   app.renderDevices = () => {
     const s = state, outputs = s.outputs || [], saved = s.pairedOutputs || [];
     const signature = JSON.stringify([outputs, saved, s.outputId, s.hasAnc, s.connected,
-      s.standard, $("controls-shortcut").hidden, s.budColor]);
+      s.standard, $("nav-controls").hidden, s.budColor]);
     // Keep the focused control in place during battery and ANC updates.
     if (signature !== previous) {
       $("device-count").textContent = outputs.length + " connected" + (saved.length ? " · " + saved.length + " more paired" : "");

@@ -937,6 +937,7 @@
     const isHome = state.page === "home";
     $("topbar-status").hidden = !isHome;
     $("add-device").hidden = state.page !== "devices";
+    $("device-picker").hidden = !isHome;
     $("btn-rename").hidden = !isHome || !state.connected || state.productId !== 0x064c12;
     $("btn-reconnect").hidden = !isHome || state.connected || !!state.missing;
     $("btn-back").hidden = !app.parentOf(state.page);
@@ -983,6 +984,7 @@
   window.__budsUpdate = (patch) => {
     Object.assign(state, patch);
     renderAll();
+    window.__earshotStarted = true;
   };
 
   function renderAll() {
@@ -991,7 +993,6 @@
     renderLastSeen();
     renderHearing();
     renderSync();
-    renderWelcome();
     renderRing();
     renderReminder();
     renderConnectionHeader();
@@ -1006,6 +1007,7 @@
     renderDetails();
     app.renderAudio();
     app.renderDevices();
+    renderWelcome();
     app.renderHardware();
   }
 

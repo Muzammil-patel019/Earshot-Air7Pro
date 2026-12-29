@@ -17,11 +17,45 @@ with sync_playwright() as driver:
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script("""window.calls = [];
+        window.webglAttempts = [];
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type, ...params) {
+          if (type === "webgl") {
+            webglAttempts.push(this.id);
+            if (window.noGPU) throw new Error("WebGL unavailable");
+          }
+          return getContext.call(this, type, ...params);
+        };
         window.EarshotAndroid = {call(id, op, args) {
           calls.push([op,...JSON.parse(args)]);
           queueMicrotask(() => window.__answer(id, true));
         }};""")
-    page.goto('http://127.0.0.1:%d/' % server.server_port)
+    url = 'http://127.0.0.1:%d/' % server.server_port
+    # The WebView sends a native state patch first. 3D can start only after that UI frame.
+    for suffix in ('?flat', ''):
+        page.goto(url + suffix)
+        page.emulate_media(reduced_motion='no-preference')
+        page.evaluate("""delete Element.prototype.checkVisibility;
+            window.noGPU = true; __budsUpdate({
+            connected:false, welcomed:false, missing:'permission', hasAnc:false, outputId:-1
+        })""")
+        assert page.evaluate("window.__earshotStarted === true && webglAttempts.length === 0")
+        page.evaluate("__enableModels()")
+        page.wait_for_timeout(450)
+        assert page.locator('#welcome-modal.open').is_visible()
+        assert page.locator('.welcome-stills').is_visible()
+        if suffix:
+            page.screenshot(path='without-3d.png')
+        attempts = page.evaluate("webglAttempts.length")
+        assert attempts == 0 if suffix else attempts > 0
+        page.locator('#welcome-skip').click()
+        page.locator('#device-picker').click()
+        assert page.is_visible('#device-fix')
+        page.locator('#btn-back').click()
+        assert page.is_visible('#page-home')
+        assert not errors, errors
+    page.emulate_media(reduced_motion=os.getenv('MOTION', 'reduce'))
+    page.goto(url)
     page.evaluate("""__budsUpdate({
         productId:0x064c12, connected:true, vendor:true, hasAnc:true, airControls:true,
         battery:{left:76,right:90,case:88}, outputName:"realme Buds Air 7 Pro",
@@ -35,6 +69,9 @@ with sync_playwright() as driver:
         touchSide:2,touchType:3,touchAction:6, fitAvailable:true, factoryAvailable:true
     })""")
 
+    assert page.evaluate("window.__earshotStarted === true && webglAttempts.length === 0")
+    page.evaluate("__enableModels()")
+
     def view(name, delay=850):
         page.evaluate('(p)=>BudsApp.navigateTo(p)', name)
         page.wait_for_timeout(delay)
@@ -43,10 +80,11 @@ with sync_playwright() as driver:
 
     page.wait_for_timeout(1400)
     page.screenshot(path='home.png')
-    dock = page.locator('.nav-pill .nav-item span')
-    assert dock.all_text_contents() == ['Home','Devices','Sound','EQ','Stats']
-    assert all(el.is_visible() for el in dock.all())
-    page.locator('[data-page=devices]').click()
+    dock = page.locator('.bar .nav-item:visible')
+    assert [item.get_attribute('aria-label') for item in dock.all()] == [
+        'Home','Stats','Sound','Equalizer','Controls']
+    assert page.evaluate("webglAttempts") == ['home-buds']
+    page.locator('#device-picker').click()
     page.wait_for_timeout(750)
     assert page.locator('.device-card').count() == 2
     assert page.locator('#paired-cards .row').count() == 1
@@ -58,8 +96,8 @@ with sync_playwright() as driver:
     page.wait_for_timeout(500)
     page.screenshot(path='devices-small.png')
     assert page.evaluate('document.querySelector("#page-devices").scrollWidth <= 320')
-    assert page.evaluate("""[...document.querySelectorAll('.nav-pill span')].every(el =>
-        el.offsetWidth <= el.parentElement.offsetWidth && getComputedStyle(el).opacity == '1')""")
+    assert page.evaluate("""[...document.querySelectorAll('.bar button')].every(el =>
+        el.offsetWidth >= 44 && el.getBoundingClientRect().right <= 320)""")
     page.evaluate("BudsApp.applyTheme({mode:'Dark'})")
     page.set_viewport_size({'width':393,'height':852})
     page.locator('.device-mode[data-mode=OFF]').click()
@@ -75,7 +113,7 @@ with sync_playwright() as driver:
     assert page.evaluate("calls.at(-1)") == ['switch_playback']
     page.locator('.device-shortcuts button').first.click()
     assert page.locator('#page-device_controls').is_visible()
-    page.locator('#btn-back').click()
+    page.locator('.bar [data-page=noise_control]').click()
     assert page.is_visible('#page-noise_control')
     view('color', 2800)
     for pose in ('docked', 'closed'):
@@ -123,7 +161,7 @@ with sync_playwright() as driver:
     view('devices')
     assert page.is_visible('#paired-cards .row')
     assert not page.locator('.device-mode').count()
-    assert page.is_visible('#nav-glide')
+    assert page.is_visible('.nav-home.active') and not page.is_visible('#nav-controls')
     assert 'realme Buds Air 7 Pro' in page.inner_text('#paired-cards')
     page.locator('#paired-cards .row').click()
     assert page.evaluate("calls.at(-1)") == ['connect_paired',23]
@@ -159,7 +197,7 @@ with sync_playwright() as driver:
     assert not page.is_visible('#device-message') and page.is_visible('#paired-cards')
     page.set_viewport_size({'width':320, 'height':650})
     assert page.evaluate('document.querySelector("#page-devices").scrollWidth <= 320')
-    assert all(el.is_visible() for el in dock.all())
+    assert dock.count() == 4
     assert not errors, errors
     browser.close()
 server.shutdown()

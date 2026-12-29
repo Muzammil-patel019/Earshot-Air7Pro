@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test3** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
+**3.1.0-test4** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -13,12 +13,18 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Racing Green is the default. Metallic Grey, Glory Beige and Fiery Red are also available.
 
-## What's new in test3
+## What's new in test4
 
-The floating dock keeps **Home**, **Devices**, **Sound**, **EQ** and **Stats** visible on every Bluetooth audio profile.
+- Android draws the launch screen first. Earshot waits for its first screen to render before enabling 3D, then loads a model only when its view is visible. If the graphics driver rejects WebGL, static artwork keeps the controls usable. Older WebViews can skip unsupported text animations.
+- A stalled page or a lost renderer gets one automatic retry without 3D. If the WebView still cannot open, Earshot shows **Retry** and **Bluetooth settings**. Check that Android System WebView is enabled and up to date. There is no need to clear Earshot data to retry.
+- The original round Home button and icon dock are back, with translucent surfaces and fine borders in both themes. Hold an icon to see its name. Home has a device picker next to Settings, and the pencil renames the buds.
 
-- **Devices** shows connected media outputs and paired Bluetooth audio devices. Use **+** to pair in Android. Allow Nearby devices to see saved pairs. The refresh icon reloads the list.
-- **Select** chooses a connected device for Earshot to monitor. Tap its name for Home. The selected card shows reported charge levels and quick noise controls when available. On compatible models, open **Sound → Device controls** to customise gestures and automatic playback.
+See the [Android handout](HANDOUT.md) for the launch report and verification notes.
+
+## Managing audio devices
+
+- **My devices** on Home or in Settings shows connected media outputs and paired Bluetooth audio devices. Use **+** to pair in Android. Allow Nearby devices to see saved pairs. The refresh icon reloads the list.
+- **Select** chooses a connected device for Earshot to monitor. Tap its name for Home. The selected card shows reported charge levels and quick noise controls when available. On compatible models, open **Controls** in the dock to customise gestures and automatic playback.
 - **Connect** opens Android Bluetooth settings. Tap the saved device there and enable media audio. Earshot remembers that choice for the running session and monitors it when Android exposes the output. For example, if only the iQOO TWS 1e is connected, a paired Air 7 Pro can still appear under **Paired devices**.
 - **Switch audio output** opens the system media picker on supported Android 14+ phones and falls back to Bluetooth settings. Android controls playback routing separately from the device Earshot monitors.
 - **Sound** on a standard Bluetooth device gives access to volume, stereo checks, EQ and the hearing profile.
@@ -35,7 +41,7 @@ The floating dock keeps **Home**, **Devices**, **Sound**, **EQ** and **Stats** v
 
 1. Pair the earbuds in Android Bluetooth settings and connect them for media audio. Close other earbud control apps while testing.
 2. Open Earshot Pro. Allow Nearby devices on Android 12 or newer. Notifications support the background connection.
-3. Open **Devices** and select the pair to monitor. Use **Switch audio output** to choose where music plays.
+3. Open **My devices** beside Settings on Home and select the pair to monitor. Use **Switch audio output** to choose where music plays.
 4. Look for **Verified · 064C12** under Earbuds for the Air 7 Pro. This means the hardware ID matched. Open the charging case to check its level. If the Android audio screen remains, try **Settings → Device controls → Retry** when available.
 5. Run **Bluetooth check** and change ANC once. Check that switching modes on a stem updates the screen. For the fit test, pause playback and wear both buds. Remove both earbuds before trying the loud Find my buds sound.
 
@@ -78,8 +84,10 @@ The [iQOO 15 specifications](https://www.iqoo.com/in/products/param/iqoo15) do n
 Open `android` in Android Studio with Android SDK 34, Gradle 8.9 and JDK 17, or use an installed Gradle from the repository root.
 
 ```sh
-gradle -p android :app:assembleDebug
+gradle -p android :app:assembleDebug :app:testDebugUnitTest
 ```
+
+StartupTest uses Robolectric with Android 14 for native lifecycle, timeout and renderer recovery checks. Test dependencies are excluded from the APK.
 
 The test build has a separate application ID from upstream Earshot. Installing a locally signed build over an existing test APK requires the same signing key. Back up settings before uninstalling. Signing keys are excluded from this repository.
 
@@ -95,11 +103,12 @@ java -cp /tmp/earshot-tests io.github.samiifound.earshot.ProChecks
 The tests feed synthetic fragmented, concatenated, malformed and long frames through the parser. They cover sequence matching, wear and touch events, multi-device updates and the signed bass range. They check model selection, command restrictions, battery, ANC, presets, EQ and fit results. The device list checks include hidden addresses, duplicate names, aliases, fallback selection and reconnection. The web UI can be exercised with simulated bridge responses, Python Playwright and Chromium. This writes screenshots in the working directory.
 
 ```sh
+python3 android/tools/check_startup.py android/app/build/outputs/apk/debug/app-debug.apk
 mkdir -p android/build/ui
 (cd android/build/ui && python3 ../../tools/check_ui.py)
 ```
 
-Installation, radio communication, firmware compatibility and audio output still need physical device testing.
+The startup test reads the packaged assets directly from the APK and uses a simulated Android bridge. Radio communication, firmware compatibility and audio output still need physical device testing.
 
 To rebuild the display meshes from a full clone, run `python3 android/tools/pro_mesh.py` with NumPy installed. The script reads the original meshes from commit `e212018de46be034b85af2302de45274d892320d`. An upstream web assets directory can also be passed as the first argument.
 

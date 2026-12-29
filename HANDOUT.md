@@ -2,7 +2,7 @@
 
 ## Starting point for 3.1.0-test4
 
-The owner reports that 3.1.0-test3 (version code 16, commit `4482475`) fails to launch on the iQOO 15. The previous checks exercised the browser UI and simulated Bluetooth callbacks, but did not start the Android application and launcher activity together. No phone crash log was supplied. Keep the existing app data, package ID and signing identity for an in-place update.
+The owner reports that 3.1.0-test3 (version code 16, commit `4482475`) stays on a blank screen or the splash screen on the iQOO 15. The previous checks exercised the browser UI and simulated Bluetooth callbacks, but did not start the Android application and launcher activity together. No phone crash log was supplied. Keep the existing app data, package ID and signing identity for an in-place update.
 
 ## Work requested before changing the app
 
@@ -14,3 +14,20 @@ The owner reports that 3.1.0-test3 (version code 16, commit `4482475`) fails to 
 ## Phone checks
 
 Install the new APK over test3. With Bluetooth disabled, open the app and confirm that Home and Settings respond. Enable Bluetooth and allow Nearby devices. Check the Air 7 Pro and iQOO TWS 1e in the device list. Reopen the app while connected. Confirm that playback follows the Android media output and noise controls appear only for a verified profile.
+
+## Test4 results
+
+The test3 APK assets reproduced two startup failures in Chromium with simulated WebView limitations. An exception while creating a WebGL context prevented the JavaScript update handler from registering. A missing `Element.checkVisibility` method interrupted the first state update during a text animation. Either can prevent startup from finishing. The exact condition on the iQOO 15 remains unconfirmed.
+
+Test4 (version code 17) loads the controls before requesting graphics contexts. The native launch screen checks for a completed state update and a WebView frame. While the app is in the foreground, a 15-second timeout or a lost renderer prompts one automatic restart without 3D. If the second attempt fails, the screen offers Retry and Bluetooth settings. The timer pauses during permission dialogs.
+
+Home and the icon dock use the original arrangement. Open the device picker beside Settings for connected and paired devices. The pencil opens Rename. Translucency applies within Earshot in both themes. The app requests no overlay permission.
+
+### Checks completed
+
+- All four Android 14 Robolectric tests passed for first launch with permission denied, bounded retry, pausing for permission and replacing a lost renderer. Robolectric simulates the Android lifecycle and does not draw a real WebView.
+- All five packaged WebView checks passed for a missing visibility API, failing graphics, static artwork, Bluetooth off and a standard audio device. The UI suite also checked the original dock, device picker, narrow layout and 3D case views.
+- All 289 standalone protocol and device selection checks passed. Simulated RFCOMM and Android output callbacks also passed.
+- APK signature, alignment, launcher, embedded UI assets and matching test3 signing certificate verified. The SHA-256 digest is `ae62f51d247c6f109bfc98de5e8e57fc472c7b0722df64cfd3a2c40701cf0d8c`.
+
+The iQOO 15 and physical earbuds were unavailable. The phone checks above remain necessary to confirm the reported symptom and real Bluetooth operation.

@@ -4,10 +4,10 @@
   const { $, api, state } = app;
 
   const PLACES = [
-    ["devices", "Choose a pair or add a Bluetooth device"],
-    ["noise_control", "Audio tools, noise control and gestures"],
-    ["equalizer", "Bass, voices and your hearing profile"],
     ["listening", "How long you listen each day"],
+    ["noise_control", "Sound and noise control"],
+    ["equalizer", "Bass, voices and your hearing profile"],
+    ["device_controls", "Gestures and earbud settings"],
   ];
   const STEPS = [
     {
@@ -23,7 +23,7 @@
     {
       picture: "list",
       title: () => "The buttons below",
-      text: () => "Find more options in Settings at the top right.",
+      text: () => "Hold a dock icon to see its name. Switch devices beside Settings on Home.",
     },
     {
       picture: null,
@@ -88,6 +88,7 @@
     }
     if (!modal.classList.contains("open")) return;
     askAndroid();
+    $("welcome-list").lastElementChild.hidden = $("nav-controls").hidden;
     const step = steps[at];
     const extra = step.extra?.();
     $("welcome-title").textContent = step.title();

@@ -8,7 +8,7 @@
   const inPill = items.filter((item) => item.closest(".nav-pill"));
   // Pages without a button of their own, and the page they open from
   const PARENTS = {
-    device_controls: "noise_control",
+    devices: "home",
     color: "app_settings",
     last_seen: "app_settings",
     connections: "app_settings",
