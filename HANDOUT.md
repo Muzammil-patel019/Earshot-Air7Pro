@@ -1,5 +1,14 @@
 # Earshot Pro Android handout
 
+## Test19 build and verification
+
+Earshot-Pro-Test19.apk is version 3.1.0-test19, code 32, package `io.github.muzammilpatel.air7pro.test7`. This is a signing change only. Preserve this package and signer for subsequent builds. Test18 cannot be upgraded in place. Save anything important before uninstalling the old package.
+
+- APK SHA-256 `e7bea4479baf4e4a759ad8e8a53be8970d860d149ede858abeb6a15c95694f64`
+- Public signer SHA-256 `c149eb914ff0bb202a64d41c7549419ce8fc88b09b0093d49285ece887d19cb6`
+- PKCS12 alias `earshot-release`. Separate private backups are required. See README for offline signing instructions.
+- The downloaded keystore copy signed the release successfully. APK signature, alignment, launcher, package ID, version and 34 web assets verified. Three simulated UI checks passed for fallback startup, standard audio and battery history. Physical installation and radio operation remain unverified.
+
 ## Test19 signing change before implementation
 
 The owner approved creating a new signing key and reinstalling because the Test18 private key is unavailable. Keep the Test18 package ID and features. Build Test19 as version code 32. A one-time uninstall is required, which removes local app data. Keep the new signing backup and password outside Git. Future updates must use the same package and new key with an increasing version code.

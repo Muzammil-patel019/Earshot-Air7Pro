@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test18** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
+**3.1.0-test19** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -13,9 +13,24 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
 
+## Test19 signing change
+
+Test19 (version code 32) retains Test18's features and uses a new signing certificate. Save any settings and history you need before uninstalling the old app. Android removes local data when you uninstall. Install Test19 once, then use the same signing key, package ID and higher version codes for future updates.
+
+The public certificate SHA-256 is `c149eb914ff0bb202a64d41c7549419ce8fc88b09b0093d49285ece887d19cb6`. Keep the encrypted PKCS12 keystore and password file outside this repository. Build with Gradle's `:app:assembleRelease` task. With Android build tools and the JDK on PATH, sign the aligned release APK locally using the alias `earshot-release`.
+
+```sh
+apksigner sign --ks /private/Earshot-release.p12 --ks-type PKCS12 \
+  --ks-key-alias earshot-release --ks-pass file:/private/Earshot-keystore-password.txt \
+  --out Earshot.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+apksigner verify --verbose --print-certs Earshot.apk
+```
+
+Compare the signer digest with the public fingerprint above before distributing an update. A debug APK signed with Android Studio's default key cannot update this release.
+
 ## Test18
 
-The separately signed Test18 APK uses application ID `io.github.muzammilpatel.air7pro.test7` and version code 31, matching the Test7 through Test17 installation series. The Gradle project retains the original application ID by default. To update an existing installation you must match its package and signing key.
+The separately signed Test18 APK uses application ID `io.github.muzammilpatel.air7pro.test7` and version code 31, matching the Test7 through Test17 installation series. The Test18 Gradle project used a different application ID by default. To update an existing installation you must match its package and signing key.
 
 - **Stats → Last 24 hours** shows battery reports for the connected, verified pair. Move the slider to inspect readings. The app keeps the last report in each 15-minute interval on this phone, up to 96 samples. Missing readings appear as dashes. The existing monthly listening estimates still combine devices.
 - **Settings → Alerts** adds two per-pair options, both off by default. Low case battery warns at or below 15% when unplugged and resets at 25%. Buds ready requires a charging report below 90% followed by both buds at 90% or above on the same connection. Allow notifications. For background monitoring enable Stay connected. Closing the case can disconnect Bluetooth before a report arrives.
