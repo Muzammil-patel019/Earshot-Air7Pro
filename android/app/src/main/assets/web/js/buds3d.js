@@ -31,29 +31,17 @@
         [0.36, 0.335, 0.29],
       ],
     },
-    purple: {
+    red: {
       paint: [
-        [0.36, 0.32, 0.46],
-        [0.108, 0.088, 0.172],
-        [0.03, 0.03, 0.03],
-        [0.4, 0.345, 0.54],
-        [0.6, 0.54, 0.76],
-        [0.115, 0.094, 0.182],
-        [0.2, 0.165, 0.31],
+        [0.62, 0.055, 0.036], [0.007, 0.005, 0.005], [0.012, 0.011, 0.011],
+        [0.68, 0.06, 0.034], [0.86, 0.18, 0.11], [0.42, 0.032, 0.021], [0.05, 0.046, 0.042],
       ],
-      glass: [0.4, 0.29, 0.62],
     },
     green: {
       paint: [
-        [0.135, 0.158, 0.155],
-        [0.029, 0.036, 0.0352],
-        [0.022, 0.022, 0.022],
-        [0.175, 0.203, 0.198],
-        [0.33, 0.375, 0.368],
-        [0.027, 0.0335, 0.0328],
-        [0.036, 0.0445, 0.0435],
+        [0.045, 0.24, 0.175], [0.004, 0.004, 0.005], [0.007, 0.007, 0.008],
+        [0.046, 0.26, 0.175], [0.31, 0.67, 0.52], [0.026, 0.124, 0.089], [0.052, 0.046, 0.041],
       ],
-      glass: [0.2, 0.27, 0.262],
     },
   };
 
@@ -148,14 +136,14 @@
         return;
       }
       vec3 base = paint[5];
-      vec3 f0 = vec3(0.055);
-      float rough = 0.13, matte = 1.0;
+      vec3 f0 = vec3(0.038);
+      float rough = 0.32, matte = 1.0;
       bool metal = vMat > 8.5;
       if (metal) { f0 = paint[0]; rough = 0.52; matte = 0.0; }                                // case
       else if (vMat > 7.5) { base = vec3(0.02); rough = 0.4; }                                    // light bar
       else if (vMat > 6.5) { base = paint[1]; f0 = paint[2]; rough = 0.46; }                // inside of the case
       else if (vMat > 5.5) { f0 = vec3(0.90, 0.68, 0.38); rough = 0.62; matte = 0.0; }         // contacts
-      else if (vMat > 4.5) { f0 = vec3(0.01); rough = 0.7; }                                // mesh
+      else if (vMat > 4.5) { base = vec3(0.004); f0 = vec3(0.01); rough = 0.7; }                                // mesh
       else if (vMat > 3.5) { base = paint[6]; f0 = vec3(0.035); rough = 0.55; }              // silicone
       else if (vMat > 1.5 && vMat < 2.5) { f0 = paint[4]; rough = 0.30; matte = 0.0; }       // thin edge
       else if (vMat > 0.5) { f0 = paint[3]; rough = 0.52; matte = 0.0; }                    // satin front and groove
@@ -206,9 +194,23 @@
         vec2 off = vec2(vSpot.x + 0.1, max(0.0, max(vSpot.z - level, 2.8 - vSpot.z)));
         float halo = exp(-dot(off, off) / 1.9) * step(0.001, held);
         touch += lit * line * 2.6 + (1.0 - line) * halo * 0.4 + line * (taps[0].y + taps[1].y + taps[2].y) * 1.4;
-        light += vec3(1.0, 0.16, 0.045) * touch;
+        light += vec3(0.15, 1.0, 0.68) * touch;
       }
 
+      // Brushed centre band around the charging case, polished stem and gold ear-tip collar.
+      if (metal && abs(vSpot.z) < 2.2) {
+        light *= 0.76 + 0.2 * abs(n.x) + 0.03 * sin(vSpot.z * 90.0);
+      }
+      if (satin) {
+        float across = vSpot.x / 4.0;
+        light *= 0.67 + 0.39 * across + 0.11 * across * across;
+        light += f0 * 0.53 * exp(-18.0 * (across - 0.4) * (across - 0.4));
+      }
+      if (vMat < 0.5) light *= 0.72 + 0.34 * n.z;
+      if (vMat > 3.5 && vMat < 4.5) {
+        float along = dot(vSpot - vec3(5.8, 12.3, 6.1), vec3(0.50, 0.85, -0.16));
+        if (along < -1.45 && along > -2.35) light = vec3(0.26, 0.11, 0.015) * (0.32 + 0.65 * facing);
+      }
       if (vMat > 7.5 && !metal) light += led.rgb * led.a;
 
       gl_FragColor = vec4(film(light) * alpha, alpha);
@@ -366,7 +368,7 @@
   };
 
   let count = 0;
-  let finish = "grey";
+  let finish = "green";
   const painters = [];
 
   // Every picture of the buds changes colour together.
@@ -736,7 +738,7 @@
     }
 
     // The light under the buds takes the colour of the current status.
-    const LIGHT = { signal: [1, 0.17, 0.05], live: [0.06, 0.8, 0.24], low: [1, 0.05, 0.08] };
+    const LIGHT = { signal: [0.03, 0.60, 0.38], live: [0.06, 0.8, 0.24], low: [1, 0.05, 0.08] };
     function setStatus(tone) {
       const [r, g, b] = LIGHT[tone] || [now.r, now.g, now.b];
       move("all", { r, g, b, glow: LIGHT[tone] ? 0.8 : 0 }, { k: 24, c: 10 });

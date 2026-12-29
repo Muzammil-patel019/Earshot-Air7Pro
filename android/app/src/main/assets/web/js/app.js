@@ -37,7 +37,7 @@
     if (sw.classList.contains("on") === !!on) return;
     sw.classList.toggle("on", !!on);
     sw.setAttribute("aria-checked", String(!!on));
-    if (!sw.checkVisibility()) return;
+    if (sw.checkVisibility && !sw.checkVisibility()) return;
     sw.classList.remove("moved");
     void sw.offsetWidth;
     sw.classList.add("moved"); // the thumb stretches on its way across
@@ -155,7 +155,7 @@
     },
     pairing: {
       title: "Pair your buds first",
-      text: "Open the case and hold its button until the light blinks, then choose them in Bluetooth settings.",
+      text: "Connect your earbuds for media audio in Bluetooth settings. For Air 7 Pro, hold the open case button for 3 seconds to pair.",
       button: "Bluetooth settings",
     },
     unsupported: { title: "No Bluetooth", text: "This device can't connect to earbuds." },
@@ -172,7 +172,7 @@
 
   function renderBattery() {
     const b = state.battery;
-    const on = state.connected;
+    const on = state.connected && !state.standard;
     const minutes = {};
     ["left", "right"].forEach((side) => {
       const live = on && b[side] > 0 && !b[`charging_${side}`];
@@ -378,6 +378,8 @@
   });
 
   const EFFECTS = [
+    ["sw-bass", "dynamicBass"],
+    ["sw-phone", "findPhone"],
     ["sw-wind", "windNoise"],
     ["sw-voice", "voiceEnhancement"],
     ["sw-vol-enhancer", "volumeEnhancer"],
@@ -385,7 +387,52 @@
     ["sw-game-mode", "gameMode"],
     ["sw-hi-res", "hiRes"],
   ];
+  const verified = () => state.connected && (state.hasAnc ?? state.productId === 0x064c12);
+  const fitText = {
+    1: "Good seal in both ears.",
+    2: "Refit the left tip. The right seal is good.",
+    3: "Refit the right tip. The left seal is good.",
+    4: "Refit both tips, then try again.",
+    "-1": "Test interrupted. Check both buds and retry.",
+    "-2": "No result received. Reconnect and retry.",
+  };
+  function renderPro() {
+    const id = state.productId?.toString(16).toUpperCase().padStart(6, "0");
+    $("profile-detail").textContent = verified() ? "Verified · " + id :
+      id ? "Read only · " + id :
+      state.connected ? "Read only · No product ID. Close realme Link and refresh." :
+      "Pair in Bluetooth settings, then close realme Link.";
+    $("profile-check").disabled = !state.connected;
+    $("profile-info").textContent = state.connected && state.productId === 0x064c12 ?
+      [state.firmware.left || state.firmware.right || "Firmware pending",
+       state.dynamicBass == null ? "Bass pending" : "Bass reported",
+       state.findPhone == null ? "Phone shortcut pending" : "Phone shortcut reported"].join(" · ") : "";
+    $("fit-start").textContent = state.fitRunning ? "Stop" : "Start";
+    $("fit-start").closest(".row").hidden = state.fitAvailable === false;
+    $("fit-start").disabled = !verified() || !!state.ringing;
+    $("fit-status").textContent = !verified() ? "Requires a verified Air 7 Pro connection." :
+      state.fitRunning ? "Checking the seal. Keep still…" :
+      fitText[state.fitResult] || "Wear both buds and pause music. The buds will play a test tone.";
+    $("factory-row").hidden = !verified() || state.factoryAvailable === false;
+    $("row-bass").hidden = !verified() || state.dynamicBass == null;
+    $("row-phone").hidden = !verified() || state.findPhone == null;
+  }
+  $("fit-start").addEventListener("click", async () => {
+    if (!verified()) return;
+    if (!(await api()?.fit_test(!state.fitRunning))) app.showToast("Check both earbuds and try again.");
+  });
+  $("profile-check").addEventListener("click", () => api()?.refresh_details());
+  $("factory-eq").addEventListener("change", async e => {
+    const field = e.currentTarget;
+    if (field.value === "" || !verified()) return;
+    field.disabled = true;
+    const ok = await api()?.factory_eq(Number(field.value));
+    app.showToast(ok ? field.selectedOptions[0].text + " applied" : "Preset not confirmed by earbuds.");
+    field.value = "";
+    field.disabled = false;
+  });
   function renderSoundEffects() {
+    renderPro();
     $("row-wind").hidden = state.windNoise == null;
     $("row-voice").hidden = state.voiceEnhancement == null;
     EFFECTS.forEach(([id, key]) => setSwitch(id, state[key]));
@@ -433,8 +480,14 @@
         options,
         mutedValue: 0x00,
         canOpen: () => {
-          if (!state.connected) app.showToast("Connect your earbuds first.");
-          return state.connected;
+          if (!verified() || state.airControls === false) return false;
+          if (state.productId === 0x066812) {
+            const air8 = {double:[1,6,4,0],triple:[5,6,11,12,4,17,0],hold:[8,11,12,4,17,0]};
+            options.splice(0,options.length,...air8[gKey].map(value=>({value,label:GESTURE_LABELS[value]})));
+          } else {
+            options.splice(0,options.length,...GESTURE_OPTIONS[gKey].map(value=>({value,label:GESTURE_LABELS[value]})));
+          }
+          return true;
         },
         renderFooter:
           gKey !== "hold"
@@ -815,7 +868,7 @@
     }
     const next = !state.ringing;
     if (next && (await api()?.is_worn())) {
-      app.showToast("One is in your ear. Take it out first, this is loud.");
+      app.showToast("Remove both earbuds and check their connection before ringing.");
       return;
     }
     sendSetting("ringing", next, renderRing, () => api()?.ring_buds(next));
@@ -882,21 +935,21 @@
     swapWords($("topbar-title"), $(`page-${state.page}`).dataset.title || state.deviceName);
     const isHome = state.page === "home";
     $("topbar-status").hidden = !isHome;
-    $("btn-rename").hidden = !isHome || !state.connected;
+    $("btn-rename").hidden = !isHome || !state.connected || state.productId !== 0x064c12;
     $("btn-reconnect").hidden = !isHome || state.connected || !!state.missing;
     $("btn-back").hidden = !app.parentOf(state.page);
   }
 
   function renderConnectionHeader() {
     renderTitle();
-    $("topbar-status-text").textContent = state.connected ? "Connected" : "Not connected";
+    $("topbar-status-text").textContent = state.standard ? "Android audio" : verified() ? "Connected" : state.connected ? "Read only · Check Settings" : "Not connected";
     $("topbar-dot").classList.toggle("connected", state.connected);
     $("about-version").textContent = state.version;
   }
 
   document.addEventListener("buds:page", () => {
     renderTitle();
-    if (state.page === "device_controls") api()?.refresh_touch_controls();
+    if (state.page === "device_controls" && !state.standard) api()?.refresh_touch_controls();
     if (state.page === "connections" && state.connected) api()?.refresh_connections();
     if (state.page === "listening") {
       renderListening();
@@ -948,6 +1001,7 @@
     renderUpdate();
     renderConnections();
     renderDetails();
+    app.renderAudio();
   }
 
   setSegment("listen-segmented", "listen-thumb", (d) => d.days === "7");

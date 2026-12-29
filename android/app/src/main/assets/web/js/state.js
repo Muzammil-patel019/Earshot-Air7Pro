@@ -31,7 +31,7 @@ window.BudsApp = (() => {
     page: "home",
     connected: false,
     missing: null, // what stops the app from connecting; see missing() in EarshotApp.java
-    deviceName: "realme Buds Air 7",
+    deviceName: "realme Buds Air 7 Pro",
     ancMode: "OFF",
     lastAncLevel: "ANC_MAX",
     battery: {
@@ -95,6 +95,7 @@ window.BudsApp = (() => {
     0x05: "Previous track",
     0x06: "Next track",
     0x08: "Switch noise control modes",
+    0x0a: "Switch device",
     0x0b: "Volume up",
     0x0c: "Volume down",
     0x0d: "Switch device",
@@ -104,11 +105,11 @@ window.BudsApp = (() => {
     0x1f: "AI assistant",
   };
 
-  // What the Buds Air 7 accepts for each gesture
+  // What the Buds Air 7 Pro accepts for each gesture
   const GESTURE_OPTIONS = {
-    double: [0x01, 0x06, 0x05, 0x04, 0x00],
-    triple: [0x06, 0x05, 0x0b, 0x0c, 0x04, 0x11, 0x00],
-    hold: [0x08, 0x04, 0x11, 0x00],
+    double: [0x01, 0x06, 0x05, 0x04, 0x11, 0x00],
+    triple: [0x06, 0x05, 0x01, 0x04, 0x11, 0x00],
+    hold: [0x08, 0x04, 0x11, 0x0a, 0x00],
   };
   const ANC_CYCLE_BITS = [
     { bit: 1, label: "Off" },

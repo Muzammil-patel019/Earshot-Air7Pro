@@ -26,7 +26,7 @@ import org.json.JSONObject;
 /** Finds a newer release on GitHub, downloads its APK and hands it to Android to install. */
 final class Updates {
     private static final String LATEST =
-            "https://api.github.com/repos/samiifound/Earshot/releases/latest";
+            "https://api.github.com/repos/Muzammil-patel019/Earshot-Air7Pro/releases/latest";
     private static final long CHECK_EVERY = 6 * 3600 * 1000;
     private static final int TIMEOUT = 15000;
 

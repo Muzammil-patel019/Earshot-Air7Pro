@@ -19,7 +19,7 @@ import java.util.Map;
 
 /** The home screen widget: the battery of each earbud and the case, and a slider for the noise mode. */
 public class BudsWidget extends AppWidgetProvider {
-    private static final String CHOOSE = "io.github.samiifound.earshot.CHOOSE_NOISE";
+    private static final String CHOOSE = "io.github.muzammilpatel.air7pro.CHOOSE_NOISE";
     private static final String MODE = "mode";
     private static final String CANCELLING = "ANC"; // the strength that was used last
 

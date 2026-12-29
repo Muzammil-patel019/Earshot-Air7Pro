@@ -339,6 +339,33 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "set_gesture":
                 app.setGesture(arguments.getString(0), arguments.getString(1), arguments.getInt(2), done);
                 return;
+            case "output_select":
+                app.outputs.choose(arguments.getInt(0));
+                break;
+            case "standard_battery":
+                done.done(app.readStandardBattery());
+                return;
+            case "media_key":
+                done.done(app.mediaKey(arguments.getString(0)));
+                return;
+            case "open_bluetooth":
+                open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                break;
+            case "realme_link":
+                Intent companion = getPackageManager().getLaunchIntentForPackage("com.realme.link");
+                if (companion != null) {
+                    app.releaseForCompanion();
+                    open(companion);
+                } else {
+                    open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.realme.link")));
+                }
+                break;
+            case "fit_test":
+                app.fitTest(arguments.getBoolean(0), done);
+                return;
+            case "factory_eq":
+                app.factoryEq(arguments.getInt(0), done);
+                return;
             case "set_switch":
                 app.setSwitch(arguments.getString(0), arguments.getBoolean(1), done);
                 return;

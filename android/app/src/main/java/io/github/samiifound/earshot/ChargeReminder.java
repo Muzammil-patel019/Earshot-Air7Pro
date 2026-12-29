@@ -6,7 +6,7 @@ package io.github.samiifound.earshot;
  */
 final class ChargeReminder {
     static final int[] HOURS = {20, 21, 22};
-    static final float RATED_LIFE = 450; // minutes with noise cancelling, from realme's figures
+    static final float RATED_LIFE = 390; // minutes with noise cancelling, from realme's figures
     static final int LOOK_BACK = 14;
     private static final int CASE_CHARGES = 3; // for both buds, from the same figures
     private static final int LOW_CASE = 15;

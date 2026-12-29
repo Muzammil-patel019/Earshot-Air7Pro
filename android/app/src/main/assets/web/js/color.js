@@ -4,34 +4,23 @@
   const { $, api, state, makeBuds, paintBuds } = app;
 
   const COLORS = {
-    grey: "Slate Grey",
-    gold: "Ivory Gold",
-    purple: "Lavender Purple",
-    green: "Moss Green",
+    grey: "Metallic Grey",
+    gold: "Glory Beige",
+    red: "Fiery Red",
+    green: "Racing Green",
   };
-  // The buds only report a number for their colour. The other three numbers are not known yet.
-  const CODES = { 6: "grey" };
-
-  // The colour someone picked, or else the one their buds report.
-  const colorOf = ({ budColor, colorId }) => (COLORS[budColor] ? budColor : CODES[colorId]);
+  // Firmware colour IDs vary by market. Keep the chosen finish locally.
+  const colorOf = ({ budColor }) => Object.prototype.hasOwnProperty.call(COLORS, budColor) ? budColor : "green";
 
   let preview = null; // built the first time the picker is opened
 
   function renderColor() {
-    const { budColor, colorId, page } = state;
+    const { page } = state;
     const color = colorOf(state);
-    const reported = CODES[colorId];
-    paintBuds(color ?? "grey");
+    paintBuds(color ?? "green");
 
     $("color-name").textContent = COLORS[color] ?? "Which one is yours?";
-    $("color-hint").textContent =
-      reported && color === reported
-        ? "Read from your earbuds"
-        : reported
-          ? `Your earbuds say they are ${COLORS[reported]}`
-          : colorId != null && !budColor
-            ? `This app doesn't know your earbuds' colour code (${colorId}) yet`
-            : "Shown everywhere in the app";
+    $("color-hint").textContent = "Choose the finish of your Air 7 Pro.";
     document.querySelectorAll(".color-options input").forEach((input) => {
       input.checked = input.value === color;
     });
@@ -51,8 +40,7 @@
   }
 
   function pickColor(picked) {
-    // Picking what the buds report anyway goes back to following them.
-    state.budColor = picked === CODES[state.colorId] ? null : picked;
+    state.budColor = picked;
     app.renderDetails();
     api()?.set_bud_color(state.budColor);
   }

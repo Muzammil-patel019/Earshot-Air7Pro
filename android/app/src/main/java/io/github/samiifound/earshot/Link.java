@@ -10,7 +10,6 @@ import android.os.ParcelUuid;
 import android.util.Log;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
@@ -57,6 +56,19 @@ final class Link {
     private volatile int awaited = -1;
     private volatile BluetoothSocket socket;
     private volatile boolean connected;
+    private volatile Integer product;
+    Integer productId() { return product; }
+    boolean verified() { return protocol.model != Models.OTHER; }
+    volatile android.media.AudioDeviceInfo output;
+    volatile boolean suspended;
+    private volatile int routeGeneration;
+    void route(android.media.AudioDeviceInfo next) {
+        routeGeneration++;
+        output = next;
+        rest();
+        drop();
+    }
+    String devicePref(String key) { return key + "_" + (address==null ? "none" : address); }
     private volatile String address;
     private int attempts;
     private Future<?> next;
@@ -75,12 +87,13 @@ final class Link {
     }
 
     void submit(final Job job) {
+        final int generation = routeGeneration;
         worker.execute(new Runnable() {
             @Override
             public void run() {
                 boolean ok = false;
                 try {
-                    ok = job.run();
+                    ok = generation == routeGeneration && job.run();
                 } catch (RuntimeException e) {
                     Log.w(TAG, "A request to the earbuds failed", e);
                 }
@@ -88,7 +101,7 @@ final class Link {
                 main.post(new Runnable() {
                     @Override
                     public void run() {
-                        job.done(result);
+                        job.done(result && generation == routeGeneration);
                     }
                 });
             }
@@ -134,12 +147,18 @@ final class Link {
         }
     }
 
-    /** The paired earbuds, or null. Another realme model is used only if there are no Buds Air 7. */
+    /** Use the monitored Android output, then confirm its hardware ID. */
     BluetoothDevice findBuds() {
+        android.media.AudioDeviceInfo chosen = output;
+        if (suspended || adapter == null || chosen == null) return null;
         BluetoothDevice best = null;
         int bestScore = 0;
         try {
             for (BluetoothDevice device : adapter.getBondedDevices()) {
+                String address = chosen.getAddress();
+                if (BluetoothAdapter.checkBluetoothAddress(address) && !address.equals("02:00:00:00:00:00")) {
+                    if (!device.getAddress().equalsIgnoreCase(address)) continue;
+                } else if (!Models.compact(device.getName()).equals(Models.compact(chosen.getProductName().toString()))) continue;
                 int score = score(device);
                 if (score > bestScore) {
                     best = device;
@@ -153,10 +172,7 @@ final class Link {
     }
 
     static int score(BluetoothDevice device) {
-        String name = device.getName() == null ? "" : device.getName().toLowerCase(Locale.ROOT);
-        int score = 0;
-        if (name.contains("buds air7") || name.contains("buds air 7")) score = 5;
-        else if (name.contains("realme") && name.contains("buds")) score = 1;
+        int score = Models.candidate(device.getName()) ? 5 : 0;
         ParcelUuid[] services = device.getUuids();
         if (services != null) {
             for (ParcelUuid service : services) {
@@ -167,21 +183,27 @@ final class Link {
     }
 
     private boolean connect() {
+        int generation = routeGeneration;
         BluetoothDevice device = findBuds();
         if (device == null) return false;
         BluetoothSocket opened = open(device, true);
         if (opened == null) opened = open(device, false);
         if (opened == null) return false;
 
-        socket = opened;
-        address = device.getAddress();
-        connected = true;
+        synchronized (this) {
+            if (generation != routeGeneration || suspended) { close(opened); return false; }
+            protocol.model = Models.OTHER;
+            product = null;
+            socket = opened;
+            address = device.getAddress();
+            connected = true;
+        }
         startReading(opened);
         if (!greet()) return false;
         main.post(new Runnable() {
             @Override
             public void run() {
-                if (connected) listener.onLink(true);
+                if (connected && generation == routeGeneration) listener.onLink(true);
             }
         });
         return true;
@@ -210,6 +232,17 @@ final class Link {
             send(message);
         }
         pause(300);
+        // Firmware may answer only after the greeting has completed.
+        for (int attempt = 0; attempt < 2 && connected && product == null; attempt++) {
+            ask(protocol.build(Protocol.ASK_PRODUCT), Protocol.PRODUCT);
+        }
+        if (!connected) return false;
+        if (!verified()) {
+            send(protocol.askBattery());
+            send(protocol.askFirmware());
+            return connected;
+        }
+
         byte[][] questions = {
             protocol.askNoise(),
             protocol.askBattery(),
@@ -272,7 +305,7 @@ final class Link {
                     InputStream in = source.getInputStream();
                     int count;
                     while (source == socket && (count = in.read(buffer)) >= 0) {
-                        read(reader, buffer, count);
+                        read(source, reader, buffer, count);
                     }
                 } catch (IOException e) {
                     Log.i(TAG, "The connection ended: " + e.getMessage());
@@ -282,15 +315,27 @@ final class Link {
         }.start();
     }
 
-    private void read(Protocol.Reader reader, byte[] buffer, int count) {
+    private synchronized void read(BluetoothSocket source, Protocol.Reader reader, byte[] buffer, int count) {
+        if (source != socket) return;
         try {
-            for (Protocol.Message message : reader.add(buffer, count)) handle(message);
+            for (Protocol.Message message : reader.add(buffer, count)) {
+                if (source != socket) break;
+                handle(message);
+            }
         } catch (RuntimeException e) { // a message this app doesn't understand
             Log.w(TAG, "Skipped a message", e);
         }
     }
 
     private void handle(final Protocol.Message message) {
+        final BluetoothSocket source = socket;
+        if (message.values.containsKey("productId")) {
+            boolean first = product == null;
+            product = (Integer) message.values.get("productId");
+            protocol.model = Models.of(product);
+            if (first && verified()) send(protocol.subscribe());
+        }
+        protocol.applyModel(message);
         if (message.command == awaited) answers.offer(message);
         boolean canEq = Boolean.TRUE.equals(message.values.get("canEq"));
         if (canEq || message.command == Protocol.EQ_CHANGED) send(protocol.askPresets());
@@ -298,14 +343,16 @@ final class Link {
         main.post(new Runnable() {
             @Override
             public void run() {
-                listener.onMessage(message);
+                if (source == socket) listener.onMessage(message);
             }
         });
     }
 
-    boolean send(byte[] message) {
+    synchronized boolean send(byte[] message) {
         BluetoothSocket current = socket;
-        if (current == null) return false;
+        if (current == null || message.length < 6) return false;
+        // In name-only mode keep read-only battery / diagnostics available.
+        if (!protocol.model.permits(message)) return false;
         try {
             current.getOutputStream().write(message);
             return true;

@@ -7,11 +7,11 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId 'io.github.samiifound.earshot'
+        applicationId 'io.github.muzammilpatel.air7pro'
         minSdk 28
         targetSdk 34
-        versionCode 13
-        versionName '3.0.0' // also in res/values/strings.xml
+        versionCode 14
+        versionName '3.1.0-test1' // also in res/values/strings.xml
     }
 
     compileOptions {

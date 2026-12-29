@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="signal">#FF6A3D</color>
+    <color name="signal">#148870</color>
     <color name="background_dark">#111111</color>
     <color name="background_light">#EFEEEB</color>
     <color name="background">#EFEEEB</color>
@@ -12,4 +12,5 @@
     <color name="widget_thumb">#141413</color>
     <color name="widget_thumb_text">#FAFAF8</color>
     <color name="widget_low">#D92840</color>
+    <color name="pro_launcher">#52CAA8</color>
 </resources>

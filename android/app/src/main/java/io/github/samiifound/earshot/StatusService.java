@@ -23,7 +23,7 @@ import java.util.List;
 public class StatusService extends Service implements EarshotApp.Watcher {
     private static final int ID = 1;
     private static final long GRACE = 45000;
-    private static final String SET_NOISE = "io.github.samiifound.earshot.SET_NOISE";
+    private static final String SET_NOISE = "io.github.muzammilpatel.air7pro.SET_NOISE";
     private static final String MODE = "mode";
 
     private final Handler main = new Handler(Looper.getMainLooper());

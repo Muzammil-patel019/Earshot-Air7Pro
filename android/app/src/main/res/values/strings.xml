@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Earshot</string>
-    <string name="version">3.0.0</string>
-    <string name="website">https://github.com/samiifound/Earshot</string>
-    <string name="buds_name">realme Buds Air 7</string>
+    <string name="app_name">Earshot Pro</string>
+    <string name="version">3.1.0-test1</string>
+    <string name="website">https://github.com/Muzammil-patel019/Earshot-Air7Pro</string>
+    <string name="buds_name">realme Buds Air 7 Pro</string>
 
     <string name="channel_status">Earbuds connected</string>
     <string name="channel_alerts">Low battery, charging and lost connection</string>

@@ -9,7 +9,7 @@ import java.util.Map;
  * device. The methods that take a Link wait for answers, so they are only for jobs on its thread.
  */
 final class BudsEqualizer {
-    static final String NAME = "Earshot";
+    static final String NAME = "EarshotPro";
     static final int OWN_SOUND = 0; // the preset realme calls Pure Raw
 
     private BudsEqualizer() {}
@@ -34,7 +34,7 @@ final class BudsEqualizer {
 
     static Protocol.Preset ours(List<Protocol.Preset> presets) {
         if (presets == null) return null;
-        for (Protocol.Preset preset : presets) if (preset.name.equals(NAME)) return preset;
+        for (Protocol.Preset preset : presets) if (preset.name.equals(NAME) && preset.gains.length==6) return preset;
         return null;
     }
 

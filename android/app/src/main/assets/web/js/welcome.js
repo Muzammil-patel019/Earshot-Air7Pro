@@ -13,9 +13,9 @@
     {
       picture: "buds",
       title: () =>
-        state.connected ? "Welcome to Earshot" : (needs()?.title ?? "Welcome to Earshot"),
+        state.connected && !needs() ? "Welcome to Earshot Pro" : (needs()?.title ?? "Welcome to Earshot Pro"),
       text: () =>
-        state.connected
+        state.connected && !needs()
           ? `Connected to ${state.deviceName}.`
           : (needs()?.text ?? "Take your buds out of the case. Earshot connects by itself."),
       extra: () => needs()?.button && [needs().button, () => api()?.fix(state.missing)],
@@ -34,7 +34,7 @@
       skip: () => !!state.sync.name,
     },
   ];
-  const needs = () => (state.connected ? null : app.MISSING[state.missing]);
+  const needs = () => (state.connected && state.missing !== "permission" ? null : app.MISSING[state.missing]);
 
   const YOURS = {
     picture: "buds",
@@ -88,6 +88,9 @@
     }
     if (!modal.classList.contains("open")) return;
     askAndroid();
+    $("welcome-list").querySelectorAll(".welcome-item").forEach((el,i) => {
+      el.hidden=!!state.standard && ["noise_control","device_controls"].includes(PLACES[i][0]);
+    });
     const step = steps[at];
     const extra = step.extra?.();
     $("welcome-title").textContent = step.title();
@@ -110,7 +113,7 @@
   }
 
   function open() {
-    steps = STEPS.filter((step) => !step.skip?.());
+    steps = STEPS.filter((step) => !step.skip?.() && (!step.yours || !state.connected || state.productId===0x064c12));
     at = 0;
     nameInput.value = state.deviceName;
     modal.classList.add("open");

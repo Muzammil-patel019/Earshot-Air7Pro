@@ -6,8 +6,8 @@ package io.github.samiifound.earshot;
  */
 final class TimeLeft {
     // Percent per hour, from realme's figures
-    static final float RATED_NOISE_CONTROL = 100 / 7.5f;
-    static final float RATED_OFF = 100 / 13f;
+    static final float RATED_NOISE_CONTROL = 100 / 6.5f;
+    static final float RATED_OFF = 100 / 12f;
     private static final float SLOWEST = 4;
     private static final float FASTEST = 35;
 

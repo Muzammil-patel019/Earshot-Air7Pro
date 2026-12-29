@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Earshot</title>
+    <title>Earshot Pro</title>
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="styles.css" />
@@ -15,7 +15,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
         </button>
         <div class="topbar-text">
-          <h1 id="topbar-title" class="topbar-title">realme Buds Air 7</h1>
+          <h1 id="topbar-title" class="topbar-title">realme Buds Air 7 Pro</h1>
           <div id="topbar-status" class="topbar-status">
             <span id="topbar-dot" class="status-dot"></span>
             <span id="topbar-status-text">Not connected</span>
@@ -43,6 +43,32 @@
       <main id="page-stage" class="page-stage">
         <section id="page-home" class="page is-active" data-title="">
           <div class="stack">
+            <div class="panel audio-card" id="media-panel" hidden>
+              <span class="audio-label" id="audio-kind">Bluetooth audio</span>
+              <div class="audio-disc" aria-hidden="true">
+                <svg viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+                  <path d="M11 46v-6a31 31 0 0 1 62 0v6M10 43h6a7 7 0 0 1 7 7v12a7 7 0 0 1-7 7h-3a5 5 0 0 1-5-5V48q0-5 5-5M74 43h-6a7 7 0 0 0-7 7v12a7 7 0 0 0 7 7h3a5 5 0 0 0 5-5V48q0-5-5-5"/>
+                  <path d="M32 41v10m10-20v30m10-20v10"/>
+                </svg>
+              </div>
+              <div id="audio-device" class="audio-name"></div>
+              <div class="transport">
+                <button class="btn" data-media="previous" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg></button>
+                <button class="btn btn-solid" data-media="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M3 4l10 8-10 8zm12 1h2v14h-2zm4 0h2v14h-2z"/></svg></button>
+                <button class="btn" data-media="next" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zm-1 7L5 5v14z"/></svg></button>
+              </div>
+              <div class="media-volume">
+                <button class="btn" data-media="down" aria-label="Decrease media volume">−</button>
+                <div><div class="row-hint" id="media-volume"></div><progress id="media-progress" max="100"></progress></div>
+                <button class="btn" data-media="up" aria-label="Increase media volume">+</button>
+              </div>
+              <div class="row"><div class="row-text"><div class="row-title">Battery</div>
+                <div id="media-battery" class="row-hint">Requires Bluetooth Battery Service</div></div>
+                <button class="btn" id="battery-read">Check</button>
+              </div>
+              <button class="btn btn-solid" data-goto="equalizer">Adjust sound</button>
+              <div class="row-hint">Playback and volume follow Android’s current media output. Phone EQ depends on your device.</div>
+            </div>
             <div class="panel home-panel rise" style="--i: 1">
               <div id="home-glow" class="glow" aria-hidden="true"><b></b><b></b><b></b></div>
               <div class="home-top">
@@ -214,6 +240,13 @@
             </div>
 
             <div class="rows rise" style="--i: 3">
+              <div id="row-bass" class="row" hidden>
+                <div class="row-text">
+                  <div class="row-title">Dynamic Bass</div>
+                  <div class="row-hint">Adjusts bass as the volume changes</div>
+                </div>
+                <button id="sw-bass" class="pill-switch" role="switch" aria-checked="false" aria-label="Dynamic Bass"></button>
+              </div>
               <div class="row" id="row-wind" hidden>
                 <div class="row-text">
                   <div class="row-title">Wind noise reduction</div>
@@ -294,6 +327,15 @@
                 </div>
                 <button id="sw-eq-buds" class="pill-switch" role="switch" aria-checked="false" aria-label="Keep it on your buds"></button>
               </div>
+              <div class="row" id="factory-row">
+                <div class="row-text"><div class="row-title">Factory sound</div>
+                  <div class="row-hint">Select a built-in preset and reset the app curve to flat</div></div>
+                <select class="btn" id="factory-eq" aria-label="Factory sound">
+                  <option value="">Choose</option><option value="0">Original</option>
+                  <option value="1">Deep Bass</option><option value="2">Serenade</option>
+                  <option value="3">Clear Bass</option>
+                </select>
+              </div>
               <div class="row" id="row-hearing">
                 <div class="row-text">
                   <div class="row-title">Hearing profile</div>
@@ -311,6 +353,7 @@
 
         <section id="page-device_controls" class="page" data-title="Device controls">
           <div class="stack">
+            <p id="pro-slide" class="footnote">Slide up or down on either stem to adjust the volume.</p>
             <div class="panel taps rise" style="--i: 1">
               <div class="bud-pair rise" style="--i: 0" aria-hidden="true">
                 <canvas id="controls-buds" class="buds-3d"></canvas>
@@ -366,6 +409,13 @@
                 </div>
                 <button id="sw-in-ear" class="pill-switch on" role="switch" aria-checked="true" aria-label="Auto play and pause"></button>
               </div>
+              <div id="row-phone" class="row" hidden>
+                <div class="row-text">
+                  <div class="row-title">Find my phone</div>
+                  <div class="row-hint">Enable the earbud shortcut on supported firmware</div>
+                </div>
+                <button id="sw-phone" class="pill-switch" role="switch" aria-checked="false" aria-label="Find my phone"></button>
+              </div>
               <div class="row" id="row-auto-answer" hidden>
                 <div class="row-text">
                   <div class="row-title">Auto answer</div>
@@ -402,8 +452,34 @@
               </div>
             </div>
 
+            <h2 class="group-title rise" style="--i: 0">Bluetooth audio</h2>
+            <div class="rows">
+              <div class="row"><div class="row-text"><div class="row-title" id="output-title">Connect your earbuds</div>
+              <div class="row-hint" id="output-note">Pair any Bluetooth earbuds in Android settings</div></div>
+              <button id="open-bt" class="btn">Bluetooth</button></div>
+              <div class="row" id="retry-profile" hidden><div class="row-text"><div class="row-title">Device controls</div><div class="row-hint" id="retry-note"></div></div><button class="btn" id="retry-btn">Retry</button></div>
+              <div class="row" id="permission-row" hidden><div class="row-text"><div class="row-title">Nearby devices</div><div class="row-hint">Allow access to read battery and connect to supported earbuds.</div></div><button class="btn" id="allow-nearby">Allow</button></div>
+              <div class="row" id="output-picker" hidden><label for="output-choice" class="row-title">Monitor</label>
+              <select class="btn" id="output-choice"></select></div>
+            </div>
             <h2 class="group-title rise" style="--i: 0">Earbuds</h2>
             <div class="rows rise" style="--i: 0">
+              <div class="row">
+                <div class="row-text"><div class="row-title" id="model-label">Air 7 Pro · RMA2407</div>
+                  <div id="profile-detail" class="row-hint" aria-live="polite"></div>
+                  <div class="row-hint" id="profile-info"></div></div>
+                <button id="profile-check" class="btn">Refresh</button>
+              </div>
+              <div class="row">
+                <div class="row-text"><div class="row-title">Ear tip fit test</div>
+                  <div id="fit-status" class="row-hint" aria-live="polite"></div></div>
+                <button id="fit-start" class="btn">Start</button>
+              </div>
+              <div class="row" id="vendor-link">
+                <div class="row-text"><div class="row-title">realme Link</div>
+                <div class="row-hint">For firmware, Golden Sound and AI features where available. Earshot releases control until you return.</div></div>
+                <button class="btn" id="launch-link">Open</button>
+              </div>
               <button class="row" data-goto="color">
                 <span class="row-text">
                   <span class="row-title">Colour</span>
@@ -448,7 +524,7 @@
               </div>
             </div>
 
-            <h2 class="group-title rise" style="--i: 1">Alerts</h2>
+            <h2 class="group-title rise" style="--i: 1" id="alerts-title">Alerts</h2>
             <div class="rows rise" style="--i: 1">
               <div class="row">
                 <div class="row-text">
@@ -553,7 +629,7 @@
                 </div>
               </div>
               <button class="row" data-goto="about">
-                <span class="row-title">About Earshot</span>
+                <span class="row-title">About Earshot Pro</span>
                 <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
               </button>
             </div>
@@ -605,22 +681,22 @@
                   <label class="color-option">
                     <input type="radio" name="bud-color" value="grey" />
                     <span class="color-chip is-grey"></span>
-                    <span>Slate Grey</span>
+                    <span>Metallic Grey</span>
                   </label>
                   <label class="color-option">
                     <input type="radio" name="bud-color" value="gold" />
                     <span class="color-chip is-gold"></span>
-                    <span>Ivory Gold</span>
+                    <span>Glory Beige</span>
                   </label>
                   <label class="color-option">
-                    <input type="radio" name="bud-color" value="purple" />
-                    <span class="color-chip is-purple"></span>
-                    <span>Lavender Purple</span>
+                    <input type="radio" name="bud-color" value="red" />
+                    <span class="color-chip is-red"></span>
+                    <span>Fiery Red</span>
                   </label>
                   <label class="color-option">
                     <input type="radio" name="bud-color" value="green" />
                     <span class="color-chip is-green"></span>
-                    <span>Moss Green</span>
+                    <span>Racing Green</span>
                   </label>
                 </div>
               </div>
@@ -656,8 +732,8 @@
           <div class="stack">
             <div class="hero hero-open rise" style="--i: 0">
               <img class="brand" src="icon.webp" alt="" />
-              <div class="hero-word">Earshot</div>
-              <div class="hero-sub">For realme Buds Air 7 on Android</div>
+              <div class="hero-word">Earshot Pro</div>
+              <div class="hero-sub">Bluetooth audio and Air 7 Pro controls</div>
             </div>
             <div class="rows rise" style="--i: 1">
               <div class="row">
@@ -677,12 +753,12 @@
               <button id="btn-website" class="row">
                 <span class="row-text">
                   <span class="row-title">Source code</span>
-                  <span class="row-hint">github.com/samiifound/Earshot</span>
+                  <span class="row-hint">github.com/Muzammil-patel019/Earshot-Air7Pro</span>
                 </span>
                 <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
               </button>
             </div>
-            <p class="footnote rise" style="--i: 2">Unofficial, and not affiliated with realme.</p>
+            <p class="footnote rise" style="--i: 2">Unofficial test build based on Earshot by samiifound. Air 7 Pro protocol reference by BudsLink contributors. Independent of realme.</p>
           </div>
         </section>
       </main>
@@ -805,6 +881,7 @@
     <script src="js/sync.js"></script>
     <script src="js/welcome.js"></script>
     <script src="js/lastseen.js"></script>
+    <script src="js/audio.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

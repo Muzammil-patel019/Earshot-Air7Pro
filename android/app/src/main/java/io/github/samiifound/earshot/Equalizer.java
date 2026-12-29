@@ -7,7 +7,7 @@ import java.util.Map;
 
 /** Applies the curves to everything the phone plays, while the earbuds are connected. */
 final class Equalizer {
-    static final int[] POINTS_HZ = {60, 230, 910, 3600, 7500, 14000};
+    static final int[] POINTS_HZ = Protocol.EQ_HZ.clone();
     static final int[] HEARING_HZ = {250, 500, 1000, 2000, 4000, 8000};
     static final Map<String, float[]> PRESETS = new LinkedHashMap<>(); // as EQ_PRESETS in state.js
 

@@ -1,181 +1,78 @@
-<div align="center">
+# Earshot Pro for Android
 
-<img src="app_logo.png" width="112" alt="">
+Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-# Earshot
+**3.1.0-test1** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
 
-Control your realme Buds Air 7 from Windows and Android, without the realme Link app.
+<p align="center">
+  <img width="30%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
+  <img width="30%" alt="Racing Green earbuds and case in the colour picker" src="docs/pro-colour.png">
+  <img width="30%" alt="Standard Bluetooth media controls" src="docs/bluetooth-audio.png">
+</p>
 
-[**Download**](https://github.com/samiifound/Earshot/releases/latest) · [What's new](CHANGELOG.md) · [Report a problem](https://github.com/samiifound/Earshot/issues)
+These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Racing Green is the default. Metallic Grey, Glory Beige and Fiery Red are also available.
 
-<img src="docs/windows-home.png" width="820" alt="The Windows app showing the battery of both earbuds and the case">
+## First connection
 
-</div>
+1. Pair the earbuds in Android Bluetooth settings and connect them for media audio. Close other earbud control apps while testing.
+2. Open Earshot Pro. Allow Nearby devices on Android 12 or newer. Notifications support the background connection.
+3. Check **Settings → Bluetooth audio**. If multiple outputs are listed, select the pair to monitor. Android still controls where music plays.
+4. Look for **Verified · 064C12** under Earbuds for the Air 7 Pro. This means the hardware ID matched. Open the charging case to check its level. If the Android audio screen remains, try **Settings → Device controls → Retry** when available.
+5. Start with a battery check and an ANC mode change. For the fit test, pause playback and wear both buds. Remove both earbuds before trying the loud Find my buds sound.
 
-Earshot talks to the earbuds directly over Bluetooth. There is no account, no ads and no tracking. It is an unofficial project and not affiliated with realme.
+## Compatibility
 
-## What it does
+| Device | Product ID | Main controls implemented |
+| --- | --- | --- |
+| realme Buds Air 7 Pro | `064C12` | Fullest profile, detailed below |
+| realme Buds Air 7 | `064812` | Noise modes, gestures, fit, EQ and supported switches |
+| realme Buds Air 8 | `066812` | Noise modes, gestures, fit and EQ with a 62 Hz first band on the device |
+| realme Buds Wireless 5 ANC | `051412` | Noise modes, sound presets, fit and supported switches |
+| realme Buds Wireless 3 | `200005` | Basic ANC, transparency, sound presets, game and spatial modes |
+| OnePlus Buds 4 | `065414` | Noise levels, fit, multipoint and supported switches |
+| OPPO Enco Air3 Pro | `065C10` | Noise levels, game mode and multipoint |
+| Other Bluetooth media outputs | Android audio | Play/pause, previous/next, media volume, optional battery query, phone EQ, hearing profile and estimated foreground listening time |
 
-| | Windows | Android |
-| --- | :---: | :---: |
-| Battery of both earbuds and the case, with the time left | ✓ | ✓ |
-| Noise cancelling (Smart, Max, Moderate, Mild) and transparency | ✓ | ✓ |
-| Wind noise reduction, voice enhancement, volume enhancer, surround sound, game mode, high-definition audio | ✓ | ✓ |
-| Six-band equalizer, kept on the buds so it works on every device | ✓ | ✓ |
-| Hearing test that tunes the sound to each ear | ✓ ¹ | ✓ ² |
-| Touch controls, touch lock, auto play and pause, auto answer | ✓ | ✓ |
-| See, connect and disconnect the devices your buds use | ✓ | ✓ |
-| Stats: time in your ears, time with sound, battery life | ✓ | ✓ |
-| Find my buds with a loud sound | ✓ | ✓ |
-| Reminder in the evening when they won't last tomorrow | ✓ | ✓ |
-| Your buds in 3D, in their own colour | ✓ | ✓ |
-| Sync between PC and phone | ✓ | ✓ |
-| Automatic modes: noise control, equalizer and game mode for each app | ✓ | |
-| Walk-away lock: locks the PC when your buds go out of range | ✓ | |
-| Keyboard shortcuts, tray menu, and a card when the buds connect | ✓ | |
-| Home screen widget, quick settings tile, notification controls | | ✓ |
-| Where the phone was when the buds disconnected | | ✓ |
+The app uses Android's A2DP and Bluetooth LE audio output list. An output must be connected. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and phone settings are shared across outputs.
 
-¹ Needs [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), which the installer can add.
-² On phones that let apps change the sound.
+## Air 7 Pro
 
-<table>
-  <tr>
-    <td><img src="docs/windows-sound.png" alt="Sound control"></td>
-    <td><img src="docs/windows-equalizer.png" alt="Equalizer"></td>
-    <td><img src="docs/windows-stats.png" alt="Stats"></td>
-  </tr>
-</table>
+- Left, right and case charge, charging state, battery estimates, reminders and firmware information.
+- Off, transparency and noise cancelling with Smart, Mild, Moderate and Max levels. Wind noise reduction and a configurable noise mode cycle.
+- Original, Deep Bass, Serenade and Clear Bass presets. Six custom bands at 50, 250, 1000, 4000, 8000 and 16000 Hz with up to 6 dB of gain or reduction. Save a curve to the buds when supported.
+- Dynamic Bass, volume enhancement, spatial audio, game mode and high-definition audio. Codec negotiation also depends on Android.
+- Double tap, triple tap and hold assignments for each ear, touch lock, in-ear detection and auto-answer. The slide gesture is described in the app.
+- Dual-device controls, ear tip fit test, Find my phone firmware switch and Find my buds. Phone ringing may also require companion software.
+- Earshot listening stats, hearing profile, widget, Quick Settings tile and optional last-seen location. Last seen records the phone location at disconnection.
+- Open realme Link from Settings for firmware installation, Golden Sound calibration and AI translation where available. Those services are outside this build.
 
-<img src="docs/android.png" alt="Home, sound control, equalizer and stats on Android">
+## Build and checks
 
-## Install
+Open `android` in Android Studio with Android SDK 34, Gradle 8.9 and JDK 17, or use an installed Gradle from the repository root.
 
-Get the files from the [latest release](https://github.com/samiifound/Earshot/releases/latest). Pair the buds in your device's Bluetooth settings first.
-
-**Windows 10 or 11**
-
-1. Run `Earshot Setup.exe`.
-2. If Windows says it protected your PC, choose **More info**, then **Run anyway**. The installer isn't signed, so Windows doesn't know it.
-3. Leave Equalizer APO off unless you want the hearing profile, or an equalizer that stays on the PC.
-
-**Android 9 or later**
-
-1. Open `Earshot.apk` on the phone.
-2. Allow your browser or file app to install apps when Android asks.
-
-Both apps look for a newer release every six hours and offer to install it. Nothing is installed until you say so.
-
-## Sync your PC and phone
-
-1. Connect both to the same Wi-Fi.
-2. On the PC, open **App settings** and find **Sync with your phone**. It shows a QR code.
-3. On the phone, open **Settings**, find **Sync with your PC**, and scan the code.
-
-The name, colour, equalizer, hearing profile and stats now follow you. Changes show up on the other device right away while both apps are open.
-
-## Privacy
-
-- Settings and stats stay on your devices. Nothing is sent to the author or to realme.
-- The only request to the internet asks GitHub whether there is a newer version.
-- Sync goes straight from one device to the other in your own network, encrypted with the key from the QR code.
-- On Android, the camera is only used to scan that code. Location is only used if you turn on remembering where the buds disconnected, and the place stays on the phone.
-
-## If something doesn't work
-
-- **The buds don't connect:** check that they are paired and connected in Bluetooth settings, then close the realme Link app. Only one app can control the buds at a time.
-- **The PC and phone don't find each other:** use the same Wi-Fi, not a guest network, and allow Earshot in the Windows firewall for private networks. Sync uses port 47815.
-- **The equalizer can't be heard:** turn on "Keep it on your buds" on the Equalizer page.
-- **The Android app closed by itself:** open Settings, press Copy next to "Earshot stopped unexpectedly", and add it to an [issue](https://github.com/samiifound/Earshot/issues).
-
-Earshot is made for the realme Buds Air 7. Other realme earbuds may answer to some of it, but they aren't tested.
-
-## Build it yourself
-
-**Windows:** you need Python 3.13.
-
-```powershell
-pip install -r requirements.txt
-python app.py
+```sh
+gradle -p android :app:assembleDebug
 ```
 
-To make the app and its installer, which end up in `dist`:
+The test build has a separate application ID from upstream Earshot. Installing a locally signed build over an existing test APK requires the same signing key. Back up settings before uninstalling. Signing keys are excluded from this repository.
 
-```powershell
-pip install pyinstaller
-python -m PyInstaller --noconfirm Earshot.spec
-python -m PyInstaller --noconfirm "Earshot Setup.spec"
+Run the standalone checks with a JDK from the repository root.
+
+```sh
+mkdir -p /tmp/earshot-tests
+src=android/app/src/main/java/io/github/samiifound/earshot
+javac -d /tmp/earshot-tests "$src/Models.java" "$src/Protocol.java" "$src/Battery.java" android/tools/ProChecks.java
+java -cp /tmp/earshot-tests io.github.samiifound.earshot.ProChecks
 ```
 
-**Android:** open the `android` folder in Android Studio and press Run. Android only installs an update that is signed with the same key as the app already on the phone, so your own build can't replace the one from a release. Uninstall that one first.
+The tests feed synthetic fragmented frames through the parser. They check model selection, command restrictions, battery, ANC, presets, EQ and fit results. The web UI has also been exercised with simulated bridge responses. Installation, radio communication, firmware compatibility and audio output still need physical device testing.
 
-### Publish a new version
+To rebuild the display meshes from a full clone, run `python3 android/tools/pro_mesh.py` with NumPy installed. The script reads the original meshes from commit `e212018de46be034b85af2302de45274d892320d`. An upstream web assets directory can also be passed as the first argument.
 
-1. Raise the version in `version.py`, `android/app/build.gradle` (also `versionCode`) and `android/app/src/main/res/values/strings.xml`.
-2. Build both apps, and sign the APK with the same key as before.
-3. Make a release with the version as its tag, such as `v3.0.0`, and attach `Earshot Setup.exe` and `Earshot.apk` under exactly those names. The apps look for them.
+## Permissions and credits
 
-## Where things are
+Nearby devices allows the app to contact paired earbuds. Optional last-seen tracking uses location. PC pairing can use the camera for a QR code. The app checks this fork's GitHub releases for updates and supports optional local Wi-Fi sync. Android prompts before installing an update.
 
-<details>
-<summary>Windows</summary>
+Based on [Earshot by samiifound](https://github.com/samiifound/Earshot) under the [MIT license](LICENSE). The Windows client is unchanged. See the [original documentation](https://github.com/samiifound/Earshot/blob/e212018de46be034b85af2302de45274d892320d/README.md) for Windows instructions.
 
-| File | What it does |
-| --- | --- |
-| `app.py` | Starts everything and connects the parts |
-| `bluetooth_transport.py`, `buds_protocol.py` | The connection to the earbuds and its messages |
-| `gui.py`, `bridge.py` | The windows, and the methods their pages can call |
-| `tray_app.py`, `connect_card.py`, `walk_lock.py` | Tray icon, connection card, walk-away lock |
-| `buds_equalizer.py`, `hearing.py` | The equalizer on the buds, and the hearing profile |
-| `wifi_sync.py`, `sync_data.py` | Sync with the phone: the connection, and what is shared |
-| `shortcuts.py`, `charge_reminder.py` | Keyboard shortcuts, and the reminder in the evening |
-| `auto_modes.py`, `sound_apps.py` | Automatic modes, and which apps are playing sound |
-| `listening.py`, `touch_lock.py` | Stats, and touch lock |
-| `battery.py`, `settings.py`, `windows.py` | Time left, saved settings, Windows theme and start-up |
-| `ui/eq_backend.py` | Equalizer APO |
-| `ui/web` | The pages: HTML, CSS and JavaScript |
-| `updates.py` | New versions from GitHub |
-| `setup_wizard.py` | The installer |
-| `icon_gen.py`, `version_resource.py` | Draws the icons, and puts the version into the files that are built |
-
-</details>
-
-<details>
-<summary>Android</summary>
-
-Java files are in `android/app/src/main/java/io/github/samiifound/earshot`, and the pages in `android/app/src/main/assets/web`.
-
-| File | What it does |
-| --- | --- |
-| `EarshotApp.java` | What the app knows about the earbuds, saved settings and alerts |
-| `Link.java`, `Protocol.java` | The connection to the earbuds and its messages |
-| `MainActivity.java` | The screen, and the methods its page can call |
-| `StatusService.java`, `NoiseTile.java`, `BudsWidget.java` | The notification, quick settings tile and widget |
-| `Modes.java` | The names of the noise modes |
-| `BluetoothReceiver.java` | Hears when the earbuds connect, also while the app is closed |
-| `Equalizer.java`, `BudsEqualizer.java` | The equalizer on this phone and on the buds |
-| `ListeningLog.java`, `Stats.java` | Time in your ears, listening time and battery life |
-| `SyncServer.java`, `Seal.java`, `SyncData.java` | Sync with the PC: the connection, its encryption, and what is shared |
-| `LastSeen.java` | Where the buds disconnected |
-| `ChargeReminder.java`, `ReminderReceiver.java` | The reminder in the evening |
-| `Updates.java`, `UpdateReceiver.java` | New versions from GitHub |
-| `TimeLeft.java`, `Battery.java`, `LastCrash.java` | Time left, battery levels, and the reason of a crash |
-
-</details>
-
-`3D buds` has the models for Blender and as GLB, and `logo` has the logo and icon.
-
-## Credits
-
-| Used in Earshot | License |
-| --- | --- |
-| [Geist](https://vercel.com/font) by Vercel and basement.studio | [OFL 1.1](licenses/Geist.txt) |
-| [jsQR](https://github.com/cozmo/jsQR), which reads the QR codes | [Apache 2.0](licenses/jsQR.txt) |
-| [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with its source code there | [GPL 2.0](licenses/Equalizer%20APO.txt) |
-| [pywebview](https://github.com/r0x0r/pywebview), [pyserial](https://github.com/pyserial/pyserial) | BSD |
-| [Pillow](https://github.com/python-pillow/Pillow) | MIT-CMU |
-| [pystray](https://github.com/moses-palmer/pystray) | LGPL 3.0 |
-
-## License
-
-Earshot is under the [MIT License](LICENSE). The parts above keep their own. realme and Buds Air are trademarks of their owner, who has nothing to do with this project.
+The [BudsLink OPO implementation and profiles](https://github.com/maniacx/BudsLink/tree/663e7d1428be3d7daaa96fd602c6c38a269cc2eb/src/lib/devices/opoBuds) by maniacx and contributors were used as a protocol reference for model identifiers, feature codes, gesture assignments and report formats. This project is independent of the device manufacturers.

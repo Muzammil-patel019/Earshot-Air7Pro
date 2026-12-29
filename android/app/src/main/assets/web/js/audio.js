@@ -1,0 +1,63 @@
+// Android media controls and capability-based visibility. Never invent a device battery.
+(() => {
+  const app = window.BudsApp;
+  const { $, state, api } = app;
+  $("retry-btn").onclick = () => { api()?.reconnect(); app.showToast("Checking for device controls…"); };
+  $("allow-nearby").onclick = () => api()?.fix("permission");
+  $("open-bt").onclick = () => api()?.open_bluetooth();
+  $("launch-link").onclick = () => api()?.realme_link();
+  $("output-choice").onchange = e => api()?.output_select(Number(e.target.value));
+  $("battery-read").onclick = async () => {
+    if (!(await api()?.standard_battery())) app.showToast("Battery Service unavailable. Check Nearby devices access.");
+  };
+  document.querySelectorAll("[data-media]").forEach(b => b.onclick = async () => {
+    if (!(await api()?.media_key(b.dataset.media))) app.showToast("No Bluetooth media output available.");
+  });
+  let previous = "";
+  app.renderAudio = () => {
+    const s=state, basic=!!s.standard, pro=s.productId===0x064c12;
+    const verified=!!(s.hasAnc ?? pro);
+    document.body.classList.toggle("basic",basic);
+    document.body.classList.toggle("other-model",!!s.connected && !basic && !pro);
+    document.body.classList.toggle("no-gestures",s.connected && s.airControls===false);
+    $("retry-profile").hidden=!(basic && (s.vendor || s.candidate) && !s.missing);
+    $("retry-note").textContent=s.productId ? "Unrecognized product ID " + s.productId.toString(16).toUpperCase().padStart(6,"0") : "Close other earbud apps, then retry if advanced controls do not appear.";
+    $("permission-row").hidden=s.missing!=="permission";
+    $("btn-add-tile").closest(".row").hidden=basic;
+    $("btn-add-widget").closest(".row").hidden=basic;
+    $("alerts-title").hidden=basic;
+    $("alerts-title").nextElementSibling.hidden=basic;
+    $("nc-strength-wrap").hidden=s.productId===0x200005;
+    $("media-panel").hidden=!basic;
+    $("output-title").textContent=s.outputName || "Connect your earbuds";
+    $("output-note").textContent=basic ? "Android controls available. Advanced controls require a compatible firmware profile." :
+      verified ? "Device controls available over Bluetooth" : "Use Android to pair or switch audio outputs";
+    $("audio-device").textContent=s.outputName || "Wireless audio";
+    $("audio-kind").textContent=s.outputKind || "Bluetooth audio";
+    const rows=s.outputs || [], signature=JSON.stringify(rows);
+    $("output-picker").hidden=rows.length < 2;
+    if (signature!==previous) {
+      $("output-choice").replaceChildren(...rows.map(r=>new Option(r.name,String(r.id))));
+      previous=signature;
+    }
+    $("output-choice").value=String(s.outputId);
+    $("media-volume").textContent="Media volume · "+(s.mediaVolume??0)+" / "+(s.mediaMax??0);
+    $("media-progress").value=s.mediaMax ? s.mediaVolume*100/s.mediaMax : 0;
+    $("battery-read").disabled=!!s.readingBattery;
+    const reported = [["L",s.battery?.left],["R",s.battery?.right],["Case",s.battery?.case]].filter(([,pct])=>pct!=null);
+    $("media-battery").textContent=s.readingBattery ? "Checking…" : (s.vendor && reported.length ? reported.map(([part,pct])=>part+" "+pct+"%").join(" · ") : s.standardBattery || "Requires Bluetooth Battery Service");
+    $("model-label").textContent=pro ? "Air 7 Pro · RMA2407" : verified ? s.hardwareName : "Device profile";
+    if (basic) $("profile-detail").textContent=(s.vendor ? "Unrecognized device. " : "") + "Playback, media volume, EQ and hearing profile. Listening time is estimated while the app is open.";
+    $("vendor-link").hidden=!(pro || /realme/i.test(s.outputName||""));
+    $("pro-slide").hidden=!pro;
+    $("profile-check").closest(".row").hidden=!s.connected;
+    document.querySelector('[data-goto="color"]').hidden=!!s.connected && !pro;
+    document.querySelector('[data-goto="connections"]').hidden=basic || s.productId===0x200005;
+    if (s.hasAnc!=null) {
+      for (const [id,key] of [["sw-in-ear","inEar"],["sw-vol-enhancer","volumeEnhancer"],["sw-spatial","spatialAudio"],["sw-game-mode","gameMode"],["sw-hi-res","hiRes"]])
+        $(id).closest(".row").hidden=s.connected && (!verified || s[key]==null || (id==="sw-vol-enhancer" && s.productId===0x066812));
+      $("sec-anc").inert=!verified;
+    }
+    if (basic && ["device_controls","connections","noise_control"].includes(s.page)) app.navigateTo("home");
+  };
+})();
