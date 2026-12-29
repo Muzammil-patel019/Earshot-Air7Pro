@@ -129,8 +129,67 @@
     return row;
   }
 
+  const slider = $("charge-position");
+  const plot = $("charge-plot");
+  const hour = t => new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  let records = [], lastHistory, lastSession;
+  const xAt = t => 5 + 290 * (t - records[0][0]) / Math.max(1, records[records.length-1][0] - records[0][0]);
+  function inspectReading() {
+    const row = records[Number(slider.value)];
+    if (!row) return;
+    const values = ["Left", "Right", "Case"].map((label,i) =>
+      label + " " + (row[i+1] < 0 ? "—" : row[i+1] + "%"));
+    $("charge-readout").replaceChildren(...values.map(textContent =>
+      Object.assign(document.createElement("span"), {textContent})));
+    $("charge-marker").setAttribute("transform", "translate(" + xAt(row[0]) + " 0)");
+    slider.setAttribute("aria-valuetext", [hour(row[0]), ...values].join(", "));
+    $("charge-caption").textContent = hour(row[0]) + (records.length === 1
+      ? " · Next reading in a new 15-minute interval."
+      : " · Slide to inspect readings. Gaps mean no report.");
+  }
+  slider.oninput = inspectReading;
+  function renderHistory() {
+    const section = $("charge-history");
+    const data = state.batteryHistory || "";
+    section.hidden = !state.connected || !state.vendor || state.standard || !data;
+    if (section.hidden) return;
+    $("charge-name").textContent = state.outputName || state.deviceName;
+    if (data === lastHistory && lastSession === state.profileSession) return;
+    const selected = lastSession === state.profileSession && +slider.value < records.length-1
+      ? records[+slider.value][0] : null;
+    lastSession = state.profileSession;
+    lastHistory = data;
+    records = data.split(";").map(item => item.split(",").map(Number));
+    const end = records.length - 1;
+    slider.max = end;
+    slider.disabled = !end;
+    const index = records.findIndex(row => row[0] === selected);
+    slider.value = index < 0 ? end : index;
+    $("charge-start").textContent = hour(records[0][0]);
+    $("charge-end").textContent = end ? hour(records[end][0]) : "";
+    // Three separate tracks keep equal levels readable. Only join neighbouring reports.
+    let svg = "";
+    for (let lane=1; lane<=3; lane++) {
+      const base = 35 + 38*(lane-1);
+      svg += '<g><path class="charge-grid" d="M5 ' + base + 'h290"/>';
+      let prev;
+      for (const row of records) {
+        if (row[lane] < 0) { prev = null; continue; }
+        const x = xAt(row[0]), y = base - row[lane]*.29;
+        if (prev && row[0]-prev.time <= 1800000)
+          svg += '<path d="M' + prev.x + ' ' + prev.y + 'L' + x + ' ' + y + '"/>';
+        svg += '<circle cx="' + x + '" cy="' + y + '" r="1.9"/>';
+        prev = {x,y,time:row[0]};
+      }
+      svg += "</g>";
+    }
+    plot.innerHTML = svg + '<path id="charge-marker" d="M0 1V114"/>';
+    inspectReading();
+  }
+
   function renderListening() {
     if (state.page !== "listening") return;
+    renderHistory();
     const several = state.listening.devices.length > 1;
     if (!several) device = "all";
     $("device-segmented").hidden = !several;
@@ -159,8 +218,15 @@
       }),
     );
 
+    const b = state.battery;
+    const live = state.vendor && !state.standard && b.left != null && b.right != null;
+    const gap = Math.abs(b.left - b.right);
+    $("battery-balance").textContent = live
+      ? "Now · Left " + b.left + "% · Right " + b.right + "% · " +
+        (gap ? (b.left < b.right ? "Left" : "Right") + " lower by " + gap + " percentage points" : "Even charge")
+      : "";
     const months = Object.entries(state.listening.battery).sort().reverse().slice(0, 6);
-    const longest = 13 * 60; // realme's figure with noise control off
+    const longest = Math.max(1, ...months.flatMap(([,m]) => [m.off || 0, m.noise || 0]));
     $("listen-battery").replaceChildren(
       ...months.flatMap(([month, { noise, off }]) => {
         const name = words(dateOf(`${month}-01`), { month: "long", year: "numeric" });
@@ -172,7 +238,7 @@
       }),
     );
     $("listen-battery-note").textContent = months.length
-      ? "How long a full charge lasts, measured while you listen. New buds last about 7h\u200930m with noise cancelling and 13h without."
+      ? "Estimated playback per charge across your listening history. Bars are relative to your longest estimate."
       : "Appears once you've used about 15% of a charge while listening.";
   }
 

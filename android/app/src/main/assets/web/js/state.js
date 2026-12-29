@@ -46,17 +46,17 @@ window.BudsApp = (() => {
     gestures: {}, // empty until the buds have reported them
     touchLock: null, // while on, the gestures to put back
     ancCycleMask: 0x0b,
-    inEar: true,
-    volumeEnhancer: false,
-    spatialAudio: false,
-    gameMode: false,
-    hiRes: false,
+    inEar: null,
+    volumeEnhancer: null,
+    spatialAudio: null,
+    gameMode: null,
+    hiRes: null,
     windNoise: null, // stays null on buds that don't have it
     voiceEnhancement: null,
     autoAnswer: null,
     abilities: {}, // what these buds can do: ring, eq
     ringing: false,
-    dualEnabled: true,
+    dualEnabled: null,
     devices: [],
     firmware: {}, // version of the left and right earbud and the case
     colorId: null, // the colour the buds report, as a number

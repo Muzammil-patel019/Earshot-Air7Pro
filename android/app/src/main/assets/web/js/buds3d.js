@@ -9,6 +9,24 @@
   // How each finish reflects light: case, inside of the case and its gloss, front of the bud,
   // thin edge, body, ear tip. `glass` is the tint of a lid you can see through.
   const FINISHES = {
+    white: {
+      paint: [
+        [0.84,0.85,0.88], [0.52,0.54,0.58], [0.08,0.08,0.09],
+        [0.88,0.89,0.91], [0.65,0.69,0.74], [0.74,0.76,0.8], [0.63,0.65,0.68],
+      ],
+    },
+    black: {
+      paint: [
+        [0.018,0.019,0.023], [0.006,0.007,0.009], [0.014,0.015,0.018],
+        [0.031,0.033,0.04], [0.14,0.15,0.17], [0.013,0.014,0.017], [0.024,0.025,0.027],
+      ],
+    },
+    blue: {
+      paint: [
+        [0.26,0.52,0.81], [0.07,0.16,0.29], [0.03,0.06,0.09],
+        [0.34,0.62,0.92], [0.56,0.76,0.96], [0.18,0.38,0.63], [0.13,0.21,0.34],
+      ],
+    },
     grey: {
       paint: [
         [0.15, 0.152, 0.158],
@@ -53,13 +71,14 @@
     uniform vec3 pivot;   // the point of the model that sits at that position
     uniform vec2 view;    // half the view, in millimetres
     uniform float mirror;
+    uniform vec3 proportions;
     varying vec3 vPos, vNormal, vSpot;
     varying float vShade, vMat;
     const float EYE = 190.0;
     void main() {
       vec3 flip = vec3(mirror, 1.0, 1.0);
-      vPos = turn * ((position * 32.767 - pivot) * flip) * place.w;
-      vNormal = turn * (normal * flip);
+      vPos = turn * ((position * 32.767 - pivot) * flip * proportions) * place.w;
+      vNormal = turn * (normal * flip / proportions);
       vShade = extra.x;
       vSpot = position * 32.767;
       vMat = floor(extra.y * 255.0 + 0.5);
@@ -309,6 +328,7 @@
       "pivot",
       "view",
       "mirror",
+      "proportions",
       "alpha",
       "status",
       "taps",
@@ -353,6 +373,7 @@
       gl.uniform4f(at.place, ...place, size);
       gl.uniform3f(at.pivot, ...pivot);
       gl.uniform1f(at.mirror, mirror);
+      gl.uniform3fv(at.proportions, part === bud ? shape.bud : shape.box);
       gl.uniform1f(at.alpha, Math.min(1, alpha));
       gl.frontFace(mirror > 0 ? gl.CCW : gl.CW);
       gl.drawElements(gl.TRIANGLES, part.indices, gl.UNSIGNED_SHORT, 0);
@@ -399,6 +420,13 @@
   };
 
   let count = 0;
+  // Approximate silhouettes from shared meshes. Preserve hinge and dock centres.
+  const shapes = {
+    0x066812: { bud:[1.04,1,.94], box:[1.04,1,1] },
+    0x064812: { bud:[.95,.97,1.02], box:[.97,1,1] },
+    base: { bud:[1,1,1], box:[1,1,1] },
+  };
+  let shape = shapes.base;
   let finish = "green";
   const painters = [];
   // The Android host opens this gate after the first UI frame is ready.
@@ -408,8 +436,10 @@
   if (!window.EarshotAndroid) requestAnimationFrame(window.__enableModels);
 
   // Every picture of the buds changes colour together.
-  app.paintBuds = (name) => {
-    if (name === finish || !FINISHES[name]) return;
+  app.paintBuds = (name, productId) => {
+    const next = shapes[productId] || shapes.base;
+    if ((name === finish && shape === next) || !FINISHES[name]) return;
+    shape = next;
     finish = name;
     painters.forEach((paint) => paint());
   };
@@ -422,7 +452,7 @@
    */
   function makeBuds(
     canvas,
-    { scale, rest, left = {}, only = null, caseScale = 0, keepCase = false },
+    { scale, rest, left = {}, only = null, caseScale = 0, keepCase = false, onClosing = () => {}, onDrain = () => {}, onMeter = () => {} },
   ) {
     const id = `buds${count++}`;
     let gl;
@@ -432,6 +462,7 @@
       right: { sign: 1, home: { ...rest } },
     };
     const now = {
+      turn: 0,
       px: 0, // pointer
       py: 0,
       r: 1, // light from below
@@ -482,10 +513,11 @@
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const { near } = now;
-      const zoom = caseScale ? mix(caseScale, scale, near) : scale;
+      const fit = keepCase ? Math.min(1, w / 324, h / 290) : 1;
+      const zoom = caseScale ? mix(caseScale * fit, scale, near) : scale;
       const tilt = (TILT + (keepCase ? 22 * (1 - now.lid) : 0)) * (1 - near);
       const camera = rotation(
-        now.px * 9 * (1 - near) * DEG,
+        (now.turn + now.px * 9 * (1 - near)) * DEG,
         (tilt + now.py * 5 * (1 - near)) * DEG,
         0,
       );
@@ -599,6 +631,7 @@
     function fail() {
       missing = true;
       canvas.classList.add("is-missing"); // the still pictures underneath show instead
+      if (waiting) show(...waiting);
     }
 
     function start() {
@@ -631,7 +664,7 @@
       }
     }
 
-    // The disconnected home screen only shows status orbs. Wait for actual buds.
+    // Defer WebGL until the native startup frame and a visible scene.
     let requestModel;
     const requested = new Promise(resolve => { requestModel = resolve; });
     if (!caseScale) requestModel();
@@ -646,22 +679,28 @@
       observer.observe(canvas);
     });
 
-    // The buds can be spun by hand.
+    // Each canvas owns its gesture, including hover before the first press.
+    let grab = null;
     canvas.addEventListener("pointerdown", (e) => {
-      if (e.button) return;
+      if (e.button || grab) return;
       canvas.setPointerCapture(e.pointerId);
       canvas.dataset.drag = "1";
-      grab = { x: e.clientX, left: buds.left.spin, right: buds.right.spin };
+      grab = { turn: now.turn, id: e.pointerId, x: e.clientX, left: buds.left.spin, right: buds.right.spin };
     });
     canvas.addEventListener("pointermove", (e) => {
-      if (!grab) return;
+      if (!grab || grab.id !== e.pointerId) return;
       const by = (e.clientX - grab.x) * 0.9;
+      if (keepCase) {
+        jump("all", { turn: grab.turn + by * 400 / Math.max(1,canvas.clientWidth) });
+        return;
+      }
       ["left", "right"].forEach((side) => move(side, { spin: grab[side] + by }, { k: 420, c: 38 }));
     });
-    const drop = () => {
-      if (!grab) return;
+    const drop = e => {
+      if (!grab || grab.id !== e.pointerId) return;
       grab = null;
       delete canvas.dataset.drag;
+      if (keepCase) return;
       // Settle on the nearest full turn.
       ["left", "right"].forEach((side) =>
         move(side, { spin: Math.round(buds[side].spin / 360) * 360 }, { k: 46, c: 10.5 }),
@@ -669,15 +708,37 @@
     };
     canvas.addEventListener("pointerup", drop);
     canvas.addEventListener("pointercancel", drop);
+    canvas.addEventListener("lostpointercapture", drop);
 
     // present: which buds are there. Missing ones fade back and turn away.
     // docked: which buds are sitting in the open case.
     let shown = "";
-    let lastDocked = false;
+    let closing = false;
+    let previousDock = {};
+    let opening = false;
+    let latestPose = null;
     let steps = [];
+    // Match the spring integrator's 32 ms cap so dropped frames cannot
+    // advance the lid or search overlay ahead of the actual bud motion.
+    let frame = null, elapsed = 0, previous = 0;
+    function tick(time) {
+      elapsed += Math.max(0, Math.min(32, time - previous));
+      previous = time;
+      const due = steps.filter(step => step.ms <= elapsed);
+      steps = steps.filter(step => step.ms > elapsed);
+      frame = steps.length ? requestAnimationFrame(tick) : null;
+      due.forEach(step => step.fn());
+    }
     const then = (ms, fn) => {
       if (prefersReducedMotion() || !ms) fn();
-      else steps.push(setTimeout(fn, ms));
+      else {
+        steps.push({ ms, fn });
+        if (frame === null) {
+          elapsed = 0;
+          previous = performance.now();
+          frame = requestAnimationFrame(tick);
+        }
+      }
     };
 
     function settle(present) {
@@ -699,6 +760,20 @@
       });
     }
 
+    // A different pair must never resume an interrupted lift or return.
+    function resetPose() {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      steps = [];
+      waiting = latestPose = null;
+      opening = closing = false;
+      shown = "";
+      previousDock = {};
+      onClosing(false);
+      jump("all", { near: 0, lid: 0, led: 0, solid: 0 });
+      for (const side of ["left", "right"]) jump(side, { alpha: 0, rise: 0 });
+    }
+
     function show(on, present, docked = {}) {
       if (on) requestModel();
       waiting = null;
@@ -706,13 +781,26 @@
         waiting = [on, present, docked]; // don't let the opening play unseen
         return;
       }
+      // Partial battery replies can arrive between the lid and the second bud.
+      // Retain the newest pose without cancelling the opening. Disconnect immediately.
+      if (opening && on && !docked.left && !docked.right) {
+        latestPose = [on, present, docked];
+        return;
+      }
+      opening = false;
+      latestPose = null;
       const key = JSON.stringify([on, on && present, on && docked]);
       if (key === shown) return;
-      const arriving = on && !shown.startsWith("[true");
-      const wasDocked = lastDocked;
+      const wasOn = shown.startsWith("[true");
+      const resuming = on && closing;
+      const arriving = on && !wasOn && !resuming;
       shown = key;
-      lastDocked = !!(on && (docked.left || docked.right));
-      steps.forEach(clearTimeout);
+      if (resuming) {
+        closing = false;
+        onClosing(false);
+      }
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
       steps = [];
       if (!caseScale) {
         if (on) {
@@ -735,19 +823,51 @@
       const solid = (yes, spring = { k: 60, c: 15 }) => move("all", { solid: yes ? 1 : 0 }, spring);
       const near = (yes) => move("all", { near: yes ? 1 : 0 }, { k: 24, c: 9 });
 
+      const dockingBoth = on && docked.left && docked.right && !keepCase &&
+        !previousDock.left && !previousDock.right && !arriving;
+      const removed = on && ["left", "right"].some(side => previousDock[side] && !docked[side]);
+      previousDock = on ? docked : {};
       if (!on) {
-        if (wasDocked) {
-          // The lid was closed over the buds, so close it here too.
-          both((side) => rise(side, false));
-          then(300, () => lid(false));
-          then(1100, () => {
-            solid(false);
-            both((side) => move(side, { alpha: 0 }, { k: 60, c: 15 }));
-          });
-        } else {
+        if (!wasOn || keepCase) {
           solid(false);
           both((side) => move(side, { alpha: 0 }, { k: 60, c: 15 }));
+          return;
         }
+        closing = true;
+        onClosing(true);
+        // Reverse from the current pose, including a partially completed lift.
+        const raised = Math.max(buds.left.rise, buds.right.rise) > 0.02;
+        const back = now.near > 0.02 ? 480 : 0;
+        near(false);
+        if (raised) {
+          lid(true);
+          then(back / 2, () => solid(true, { k: 90, c: 18 }));
+          both(side => move(side, {
+            alpha: buds[side].alpha < .3 ? .2 : 1, spin: 0, size: 1, yaw: buds[side].home.yaw,
+          }, { k: 46, c: 12 }));
+        }
+        // Mirror the 520 ms lift stagger. Meter progress shares the capped
+        // scene clock so a slow frame cannot empty a lane ahead of its bud.
+        const drain = (side, start) => {
+          for (let i = 0; i <= 25; i++)
+            then(start + i * 18, () => onDrain(side, 1 - i / 25));
+        };
+        const gap = buds.left.rise > .02 && buds.right.rise > .02 ? 520 : 0;
+        then(back, () => rise("right", false));
+        drain("right", back);
+        then(back + gap, () => rise("left", false));
+        drain("left", back + gap);
+        const shut = back + gap + (raised ? 720 : 0);
+        then(shut, () => lid(false));
+        drain("case", shut);
+        then(shut + 680, () => {
+          solid(false);
+          both(side => move(side, { alpha: 0 }, { k: 60, c: 15 }));
+        });
+        then(shut + 1020, () => {
+          closing = false;
+          onClosing(false);
+        });
         return;
       }
 
@@ -771,13 +891,13 @@
             x: buds[side].home.x,
           }),
         );
-        solid(true, { k: 120, c: 22 });
+        then(120, () => solid(true, { k: 120, c: 22 }));
         then(180, () => {
           both((side) => jump(side, { alpha: 1 }));
           lid(true);
         });
         wait = 620;
-      } else if (anyDocked || keepCase) {
+      } else if (anyDocked || keepCase || resuming) {
         near(false);
         solid(true);
         lid(true);
@@ -787,13 +907,34 @@
 
       // Buds that are out rise one after the other; docked ones lie back down.
       const stayIn = (side) => docked[side] || ((anyDocked || keepCase) && !present[side]);
-      then(wait, () => rise("right", !stayIn("right")));
-      then(wait + (wait ? 130 : 0), () => rise("left", !stayIn("left")));
+      // Cue each meter from the same frame clock as its bud. Leave charging
+      // levels visible in the case and replay only a newly lifted side.
+      const gap = keepCase ? 130 : 520;
+      const stagger = (arriving || resuming || removed) && !stayIn("left") && !stayIn("right");
+      const delay = removed && !wait ? 100 : wait;
+      both(side => {
+        const up = !stayIn(side);
+        const lifting = up && buds[side].rise < 0.02;
+        if (!lifting) onMeter(side, true);
+        else onMeter(side, false);
+        const offset = dockingBoth ? (side === "left" ? gap : 0)
+          : side === "right" && (stagger || (keepCase && wait)) ? gap : 0;
+        then(delay + offset, () => {
+          rise(side, up);
+          if (lifting) onMeter(side, true);
+        });
+      });
       if (anyDocked || keepCase) return;
-      then(arriving ? wait + 850 : wait, () => {
+      opening = arriving || resuming || removed;
+      then(opening ? delay + (stagger ? gap : 0) + 720 : wait, () => {
+        opening = false;
         near(true);
         solid(false, { k: 80, c: 18 });
-        settle(present);
+        settle(latestPose ? latestPose[1] : present);
+        if (latestPose) {
+          shown = JSON.stringify(latestPose);
+          latestPose = null;
+        }
       });
     }
 
@@ -866,7 +1007,7 @@
       }
     }
 
-    return { buds, move, show, setStatus, setCaseLight, act, stopActing };
+    return { buds, move, faceFront: () => move("all", {turn: Math.round(now.turn / 360) * 360}), resetPose, prepare: requestModel, show, setStatus, setCaseLight, act, stopActing };
   }
 
   app.makeBuds = makeBuds;

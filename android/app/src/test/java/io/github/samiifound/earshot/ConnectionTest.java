@@ -9,7 +9,6 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.ClipboardManager;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.media.AudioDeviceInfo;
 import java.util.UUID;
 import org.junit.Before;
@@ -154,7 +153,7 @@ public class ConnectionTest {
             return reply;
         });
         String result = check.run(link.protocol);
-        assertEquals(java.util.Arrays.asList(0x0106, 0x010c, 0x010d, 0x0108, 0x0122, 0x0105), commands);
+        assertEquals(java.util.Arrays.asList(0x0106, 0x010c, 0x010d, 0x010d, 0x010c, 0x010f, 0x0109, 0x0112, 0x0108, 0x0122, 0x0105), commands);
         assertTrue(result.contains("Battery · no reply"));
         assertTrue(result.contains("Noise control · declined"));
         assertTrue(result.contains("Features · 0 ms"));
@@ -169,7 +168,7 @@ public class ConnectionTest {
         LastCrash crash = new LastCrash(app);
         crash.track(link);
         crash.stage("control reply 0x8106");
-        SharedPreferences prefs = app.getSharedPreferences("earshot", 0);
+        SavedSettings prefs = new SavedSettings(app.getSharedPreferences("earshot", 0));
         crash.record(Thread.currentThread(), new IllegalStateException(ADDRESS,
                 new java.net.UnknownHostException("private")));
         String report = new LastCrash(app).report(app, prefs);

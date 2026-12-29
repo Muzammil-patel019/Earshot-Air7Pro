@@ -1,5 +1,38 @@
 # Earshot Pro Android handout
 
+## Test18 build and verification
+
+Earshot-Pro-Test18.apk is version 3.1.0-test18, code 31. The Test17 signing certificate and package `io.github.muzammilpatel.air7pro.test7` match. APK SHA-256 is `612835fc5966a2e64eec2f18cce7a0a730ef92cf8e1f6442af7a29b652ab680e`. The cumulative local patch starts at 94f6db1. No remote release was made.
+
+- Stats displays a per-output 24-hour history, keeping the last verified battery sample per 15-minute interval. The app filters expired samples on read and prunes on new reports. It does not poll more frequently. Missing values are encoded as -1. A new output clears pending early reports. Android Bluetooth name fallback can group identical names when no address is available.
+- Both widget layouts show charging and honour the selected low-bud threshold. Case rings turn low at 15%. In Settings, two optional per-pair notifications cover a low case and charging to 90%. The case warning resets at 25%. The ready alert requires an observed charging session and both levels on the same connection.
+- All 331 protocol checks, saved-data upgrade checks, battery history and alert logic checks, animation and popup tests passed. Eleven packaged simulations passed with fallback graphics. The history scenario also passed with WebGL enabled. Signing and alignment verified.
+- On Android 17, update over Test17 without clearing data. Verify both widget layouts, switch pairs, check Stats after several reports and try the opt-in alerts with notification permission. Physical Bluetooth, audio, widget rendering and notification delivery remain unverified. Some cases turn off the Bluetooth connection while charging.
+
+## Test17 build and verification
+
+The previous local APK was Earshot-Pro-Test17.apk, version 3.1.0-test17, code 30. Its SHA-256 digest is `49139b662212806c1bcef707f072e301cefac760807fc26bf5dd55726a62581e`. The Test16 package and signing certificate match. The source patch is cumulative from 94f6db1. No remote release was made.
+
+- Home drains the visible meter tracks in reverse order on disconnect. Right and left are 520 ms apart when both are raised. The case drains at lid close. The renderer uses its motion clock and cancels pending steps on a device change. The numeric readings are never simulated.
+- Colour supports a full horizontal turn with a front reset. Air8 and Air 7 use approximate proportions of the existing meshes. WebGL is required for rotation.
+- Music, Voice and Travel are user-saved EQ slots per output. Applying a slot uses the regular Custom path. Hearing calibration shows the frequency and stops if the app hides or changes output. The saved hearing curve remains shared.
+- Listening adds live battery imbalance. The case widget cache and first alert threshold are per pair. The noise tile adds battery level and the notification indicates charging. Existing charge reminders and listening history remain shared.
+- Upgrade checks, 331 protocol checks, popup timing, reverse motion, partial reports, reconnect interruption, pointer capture and full rotation passed. All ten packaged UI scenarios passed with simulated Android callbacks and fallback rendering. The packaged WebGL preview changed after dragging and returned to an identical front screenshot. Android signing and alignment checks passed.
+
+### Device verification still needed
+
+Install over Test16 without clearing data. Check one-bud charging, both return sequences and an Air8 to Air 7 Pro switch during closing. Confirm saved curves after restarting the app, alert delivery, tile actions, case cache and notification behaviour on the physical phone. Browser simulations use a mock Android bridge. They cannot verify Bluetooth stability, audio output or vendor firmware behaviour.
+
+## Test17 intake before implementation
+
+The baseline for this work was Test16 (3.1.0-test16, code 29). The Git base is Test6 at 94f6db1. Preserve the cumulative local changes. Test7 through Test16 use the separately signed package `io.github.muzammilpatel.air7pro.test7`. Match the installed certificate and package for upgrades. Never clear the user's app data or commit signing material. The Gradle default package differs.
+
+Test7–13 added saved-data recovery, connection sequencing, verified model controls, opening and closing motion and staggered meters. Test15 added per-device preferences, setup and connection notices. Test16 retained the Air8 name and finish on disconnect, hid incomplete readings during verification and reset motion on a device switch. Test16 passed 331 protocol checks, upgrade checks, nine simulated WebView scenarios and motion and popup checks. Physical stability on Android 17 vivo I2501 remains unconfirmed.
+
+The next build should reverse the opening sequence on disconnect. Drain right then left as the buds return and finish with the case. Keep animation separate from actual battery readings. Check interrupted motion, reduced motion, single-bud reports and Air8 to Air 7 Pro switching. Review the roadmap for case interaction, model artwork, sound profiles, hearing, battery analytics and Android controls. Use verified reports for hardware actions.
+
+## Historical notes
+
 ## Starting point for 3.1.0-test4
 
 The owner reports that 3.1.0-test3 (version code 16, commit `4482475`) stays on a blank screen or the splash screen on the iQOO 15. The previous checks exercised the browser UI and simulated Bluetooth callbacks, but did not start the Android application and launcher activity together. No phone crash log was supplied. Keep the existing app data, package ID and signing identity for an in-place update.

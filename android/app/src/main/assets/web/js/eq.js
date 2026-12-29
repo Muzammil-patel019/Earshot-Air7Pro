@@ -258,7 +258,35 @@
     app.sendSetting("eqOnBuds", next, renderEqualizer, () => api()?.set_eq_on_buds(next));
   });
 
+  let slot = 0, memorySession;
+  const slots = [...$("curve-slots").children];
+  function renderMemories() {
+    $("curve-bank").hidden = !state.connected || !state.curveMemories || !!app.checkingProfile;
+    if (memorySession !== state.profileSession) {
+      memorySession = state.profileSession;
+      slot = 0;
+    }
+    slots.forEach((button,i) => {
+      button.classList.toggle("active", i === slot);
+      button.setAttribute("aria-pressed", String(i === slot));
+    });
+    const values = state.curveMemories?.[slot];
+    $("curve-values").textContent = values ? values.map(v => v > 0 ? "+" + v : v).join(" · ") + " dB" : "Empty · Save the current six bands";
+    $("curve-save").textContent = values ? "Replace curve" : "Save curve";
+    $("curve-load").disabled = !values;
+  }
+  slots.forEach((button,i) => button.onclick = () => { slot = i; renderMemories(); });
+  for (const store of [true,false]) {
+    $(store ? "curve-save" : "curve-load").onclick = async () => {
+      const session = memorySession;
+      const ok = await api()?.curve_memory(session, slot, store);
+      if (session === state.profileSession)
+        app.showToast(ok ? (store ? "Profile saved" : "Profile applied") : "Couldn’t use this profile.");
+    };
+  }
+
   function renderEqualizer() {
+    renderMemories();
     renderStatus();
     renderPlace();
     const first = BANDS[0];

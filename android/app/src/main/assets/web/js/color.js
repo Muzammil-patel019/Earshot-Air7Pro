@@ -8,9 +8,18 @@
     gold: "Glory Beige",
     red: "Fiery Red",
     green: "Racing Green",
+    white: "Pearl White",
+    black: "Black",
+    blue: "Sky Blue",
   };
   // Firmware colour IDs vary by market. Keep the chosen finish locally.
-  const colorOf = ({ budColor }) => Object.prototype.hasOwnProperty.call(COLORS, budColor) ? budColor : "green";
+  const route = s => (s.outputName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const isAir = s => !!(s.airControls || route(s).startsWith("realmebudsair"));
+  function colorOf(s) {
+    if (Object.prototype.hasOwnProperty.call(COLORS, s.budColor)) return s.budColor;
+    const pro = s.productId === 0x064c12 || route(s).startsWith("realmebudsair7pro");
+    return isAir(s) && !pro ? "white" : "green";
+  }
 
   let view = "raised";
   let preview = null; // built the first time the picker is opened
@@ -18,10 +27,21 @@
   function renderColor() {
     const { page } = state;
     const color = colorOf(state);
-    paintBuds(color ?? "green");
+    const offline = page === "home" && app.offlineAir;
+    const finish = offline ? offline.color : color;
+    paintBuds(finish, offline ? offline.model : state.productId);
+    document.documentElement.dataset.artwork = finish;
+    document.documentElement.dataset.finish = offline
+      ? (offline.match === false ? "" : offline.color)
+      : (state.matchFinish === false || !isAir(state) ? "" : color);
 
     $("color-name").textContent = COLORS[color] ?? "Which one is yours?";
-    $("color-hint").textContent = "Choose the finish of your Air 7 Pro.";
+    const setup = $("setup-air");
+    setup.hidden = !state.connected || !isAir(state) || !!state.budColor || !!state.missing;
+    setup.textContent = "Set up " + (state.outputName || "your earbuds");
+    $("color-hint").textContent = state.outputName
+      ? state.outputName + (state.finishByName ? " · Saved by Bluetooth name" : " · Choose the colour shown in Earshot")
+      : "Choose a default colour for your Air 7 Pro.";
     document.querySelectorAll(".color-options input").forEach((input) => {
       input.checked = input.value === color;
     });
@@ -41,6 +61,7 @@
     preview.show(true, { left: true, right: true }, { left:docked, right:docked, closed:view === "closed" });
   }
 
+  $("face-front").onclick = () => preview?.faceFront();
   const views = $("case-views").querySelectorAll("button");
   views.forEach(button => button.onclick = () => {
     view = button.dataset.view;
@@ -58,5 +79,10 @@
   }
   $("color-options")?.addEventListener("change", (e) => pickColor(e.target.value));
 
-  Object.assign(app, { COLORS, colorOf, renderColor, pickColor });
+  $("color-done").onclick = () => {
+    if (!state.budColor) pickColor(colorOf(state));
+    app.navigateTo("home");
+  };
+
+  Object.assign(app, { isAir, COLORS, colorOf, renderColor, pickColor });
 })();

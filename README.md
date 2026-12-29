@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test6** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
+**3.1.0-test18** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -11,7 +11,35 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
   <img width="23%" alt="Standard Bluetooth media controls" src="docs/bluetooth-audio.png">
 </p>
 
-These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Racing Green is the default. Metallic Grey, Glory Beige and Fiery Red are also available.
+These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## Test18
+
+The separately signed Test18 APK uses application ID `io.github.muzammilpatel.air7pro.test7` and version code 31, matching the Test7 through Test17 installation series. The Gradle project retains the original application ID by default. To update an existing installation you must match its package and signing key.
+
+- **Stats → Last 24 hours** shows battery reports for the connected, verified pair. Move the slider to inspect readings. The app keeps the last report in each 15-minute interval on this phone, up to 96 samples. Missing readings appear as dashes. The existing monthly listening estimates still combine devices.
+- **Settings → Alerts** adds two per-pair options, both off by default. Low case battery warns at or below 15% when unplugged and resets at 25%. Buds ready requires a charging report below 90% followed by both buds at 90% or above on the same connection. Allow notifications. For background monitoring enable Stay connected. Closing the case can disconnect Bluetooth before a report arrives.
+- Both widget layouts mark charging components with ⚡ and use the selected earbud warning level. The case ring switches at 15%.
+- On Home, the right battery bar drains as the right bud returns, followed by the left. The case bar drains as the lid shuts. This visual effect leaves reported percentages and battery history unchanged. Reduced motion skips the sequence.
+- In Colour, drag across the 3D model to turn the case and tap **Front view** to reset it. Air 7 and Air8 use approximate proportions from the shared Air 7 Pro meshes.
+- In Equalizer, **Sound profiles** holds three six-band curves per output. Choose Music, Voice or Travel, then save your current curve. Applying a memory uses Custom and respects **Keep it on your buds**. Changing outputs or hiding Earshot closes the hearing test.
+- Under Settings, choose a first low-battery alert of 20%, 30% or 40% for the pair. The second alert remains at 10%. Listening shows the current left/right gap alongside shared battery history. The widget caches case readings per pair, the noise tile shows the lower bud level and the notification indicates charging.
+- After an Air pair disconnects, Home keeps its name and finish for the current app session and shows reconnect guidance. A new device session cancels unfinished case motion. The offline label and artwork do not enable device controls.
+- Home hides partial battery data while checking the Bluetooth profile. The connection notice fits in the title area so the device and settings buttons stay usable. If WebGL is unavailable, static earbud images use approximate colour filters.
+- Connect through Android Bluetooth and tap **Set up** on Home. Choose a finish, then **Next · Sound & controls**. Test left and right at low volume. Open the equalizer or the verified ANC and gesture controls. Reopen the profile from **My devices**.
+- The phone EQ preset, gains, custom curve and last ANC strength start from the previous shared preferences. Changes are now saved per monitored output. Listening history and the hearing profile remain shared. When enabled, sync applies incoming EQ changes to the selected output.
+- A verified Air pair remembers ANC and gesture changes accepted through Earshot. If reported values differ, review the list and tap **Restore saved controls**. This sends the changes individually and stops if an operation fails. Startup and reconnection do not trigger a bulk restore.
+- The animated in-app connection popup shows available battery readings for 3.8 seconds. The profile lets you disable the popup and turn off colour-matched accents independently for each pair. No overlay permission is required.
+- Duplicate wake events preserve an existing Bluetooth retry. On a retry, discovery allows extra time for firmware notifications and skips a redundant initial battery poll if a report has already arrived.
+- Each pair's finish stays on this phone. When Android hides the address and no unique paired match exists, the Bluetooth name serves as the key. Identically named pairs can then share a finish.
+- Air 7, Air 7 Pro and Air 8 share the 3D case and battery animation. On standard Android audio routes whose names start with realme Buds Air, the player shows the same artwork. Only labeled earbud reports drive the meters. Android battery readings remain in the player.
+- On disconnect the camera pulls back, the earbuds settle into their slots and the lid shuts before search resumes. The first battery reading appears directly, with rolling digits reserved for later changes.
+- Home shows two moving spheres while searching. When the profile connects, the lid opens, each battery bar fills as its earbud lifts (left first, right 520 ms later) and the case fades. New battery reports can update the final pose during the animation. Reduced motion skips the delays.
+- **Settings → Air 7 Pro controls** lists ten switches on a verified 064C12 connection. A missing value shows **No report**. The count measures how many states the earbuds reported, including switches that are off.
+- **Refresh** runs the Bluetooth check. On Air 7 Pro it also reads the noise cycle, active EQ, wear sensors and device list. A partial switch response prompts one read for omitted switches. This extra traffic occurs only during the manual check. Use **Settings → Bluetooth report → Copy** for the results.
+- Firmware installation, Golden Sound and translation remain in realme Link. Android negotiates the audio codec.
+
+Run `node android/tools/check_motion.cjs` for case timing and `node android/tools/check_profile.cjs` for popup timing and route changes. Run `python android/tools/check_startup.py path/to/app.apk` with Chromium and Playwright for the simulated bridge tests.
 
 ## What's new in test6
 
@@ -73,7 +101,7 @@ See the [Android handout](HANDOUT.md) for the launch report and verification not
 
 Earshot uses Android's A2DP, LE Audio and hearing aid outputs. It also lists identifiable paired audio accessories using their Bluetooth class, advertised services and names. Devices with incomplete metadata may appear only once connected. Known watches and fitness bands are excluded. The app does not scan unpaired devices. Android handles pairing. A connected media output is required for controls.
 
-All five realme models in the referenced BudsLink OPO profiles have dedicated controls. Other realme audio models and other brands use Android audio where available. The stereo check also works on standard outputs. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Multiple readable services appear in service order without guessing the identity of each battery. If the address is hidden, Earshot requires a unique paired name or alias match. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and phone settings are shared across outputs.
+All five realme models in the referenced BudsLink OPO profiles have dedicated controls. Other realme audio models and other brands use Android audio where available. The stereo check also works on standard outputs. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Multiple readable services appear in service order without guessing the identity of each battery. If the address is hidden, Earshot requires a unique paired name or alias match. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and the hearing profile are shared across outputs.
 
 ## Air 7 Pro
 
@@ -111,6 +139,14 @@ mkdir -p /tmp/earshot-tests
 src=android/app/src/main/java/io/github/samiifound/earshot
 javac -d /tmp/earshot-tests "$src/Models.java" "$src/Protocol.java" "$src/Battery.java" "$src/AudioCatalog.java" android/tools/ProChecks.java
 java -cp /tmp/earshot-tests io.github.samiifound.earshot.ProChecks
+```
+
+To check saved history and preference compatibility, use the same source directory and an Android SDK jar.
+
+```sh
+api="$ANDROID_HOME/platforms/android-34/android.jar"
+javac -cp "$api:/tmp/earshot-tests" -d /tmp/earshot-tests "$src/ListeningLog.java" "$src/SavedSettings.java" android/tools/UpgradeChecks.java
+java -ea -cp "/tmp/earshot-tests:$api" io.github.samiifound.earshot.UpgradeChecks
 ```
 
 The tests feed synthetic fragmented, concatenated, malformed and long frames through the parser. They cover sequence matching, wear and touch events, multi-device updates and the signed bass range. They check model selection, command restrictions, battery, ANC, presets, EQ and fit results. The device list checks include hidden addresses, duplicate names, aliases, fallback selection and reconnection. The web UI can be exercised with simulated bridge responses, Python Playwright and Chromium. This writes screenshots in the working directory.

@@ -3,7 +3,6 @@ package io.github.samiifound.earshot;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationListener;
@@ -28,12 +27,12 @@ final class LastSeen {
     private static final String KEY = "last_seen";
 
     private final Context context;
-    private final SharedPreferences saved;
+    private final SavedSettings saved;
     private final Runnable onChange;
     private final Handler main = new Handler(Looper.getMainLooper());
     private LocationListener search;
 
-    LastSeen(Context context, SharedPreferences saved, Runnable onChange) {
+    LastSeen(Context context, SavedSettings saved, Runnable onChange) {
         this.context = context;
         this.saved = saved;
         this.onChange = onChange;

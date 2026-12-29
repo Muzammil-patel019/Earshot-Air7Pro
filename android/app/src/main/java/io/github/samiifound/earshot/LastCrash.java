@@ -3,7 +3,6 @@ package io.github.samiifound.earshot;
 import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Looper;
 import android.os.Process;
@@ -76,7 +75,7 @@ final class LastCrash {
                 + Build.MANUFACTURER + " " + Build.MODEL + "\n";
     }
 
-    String report(Context context, SharedPreferences saved) {
+    String report(Context context, SavedSettings saved) {
         String error;
         try {
             error = new String(file.readFully(), StandardCharsets.UTF_8);
@@ -117,7 +116,7 @@ final class LastCrash {
         return header() + history + error;
     }
 
-    void forget(SharedPreferences saved) {
+    void forget(SavedSettings saved) {
         file.delete();
         saved.edit().remove(TEXT).putLong(SEEN, System.currentTimeMillis()).apply();
     }

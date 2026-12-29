@@ -45,6 +45,15 @@ final class AudioCatalog {
         return found;
     }
 
+    // Port IDs change on reconnect. Prefer the physical pair, keeping its
+    // address in native preferences only. A redacted route may expose just a name.
+    static String finishKey(Route route, List<Pair> paired) {
+        Pair pair = match(route, paired);
+        String address = pair == null ? route.address : pair.address;
+        if (address != null) return "finish.device." + address.toUpperCase(Locale.ROOT);
+        return "finish.name." + route.name.trim().toLowerCase(Locale.ROOT);
+    }
+
     static boolean looksLikeAudio(String name) {
         if (name == null) return false;
         String s = name.toLowerCase(Locale.ROOT);

@@ -110,6 +110,11 @@
         () => app.navigateTo(controls ? "device_controls" : "home")),
       action("btn", "Equalizer", () => app.navigateTo("equalizer")));
     card.append(shortcuts);
+    if (app.isAir(state)) {
+      card.append(action("btn device-finish", state.budColor
+        ? "Profile · " + app.COLORS[app.colorOf(state)] : "Set up earbuds",
+        () => { app.navigateTo("color"); if (state.budColor) app.showProfile(); }));
+    }
     return card;
   }
 
@@ -128,7 +133,7 @@
   app.renderDevices = () => {
     const s = state, outputs = s.outputs || [], saved = s.pairedOutputs || [];
     const signature = JSON.stringify([outputs, saved, s.outputId, s.hasAnc, s.connected,
-      s.standard, $("nav-controls").hidden, s.budColor]);
+      s.standard, s.airControls, s.outputName, $("nav-controls").hidden, s.budColor]);
     // Keep the focused control in place during battery and ANC updates.
     if (signature !== previous) {
       $("device-count").textContent = outputs.length + " connected" + (saved.length ? " · " + saved.length + " more paired" : "");

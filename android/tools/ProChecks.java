@@ -39,6 +39,11 @@ public final class ProChecks {
         check(AudioCatalog.select(Arrays.asList(second, first), paired, "BB", 8) == 7);
         check(AudioCatalog.select(Arrays.asList(second, first), paired, null, 7) == 7);
         AudioCatalog.Route renamed = new AudioCatalog.Route(12, "AA", "My realme Buds Air7 Pro");
+        check(AudioCatalog.finishKey(second, paired).equals(AudioCatalog.finishKey(renamed, paired)));
+        check(!AudioCatalog.finishKey(first, paired).equals(AudioCatalog.finishKey(renamed, paired)));
+        check(!AudioCatalog.finishKey(new AudioCatalog.Route(13, "DD", renamed.name), paired)
+                .equals(AudioCatalog.finishKey(renamed, paired)));
+        check(AudioCatalog.finishKey(second, Arrays.asList(duplicate, pro)).startsWith("finish.name."));
         List<AudioCatalog.Route> routes = Arrays.asList(first, renamed);
         check(AudioCatalog.select(routes, paired, null, -1) == 12);
         check(AudioCatalog.select(routes, paired, "CC", 7) == 7);
@@ -107,6 +112,16 @@ public final class ProChecks {
         check(!Models.AIR7_PRO.permits(p.deletePreset(0)));
         check(!Models.ONEPLUS4.permits(p.selectEqualizer(3)));
         check(p.setSwitch("volumeEnhancer",true)[9]==9);
+        Map<String,Object> partial = receive(0x810d,0,3,4,0,9,1,29,2);
+        byte[] retry = p.askRemainingFeatures(partial);
+        check(retry[9] == 8 && retry.length == 18);
+        for (int i = 10; i < retry.length; i++) check(retry[i] != 4 && retry[i] != 9);
+        Map<String,Object> all = receive(0x810d,0,10,4,0,6,1,8,1,9,0,17,1,24,0,26,0,27,1,29,0,38,1);
+        check(all.size() == 10 && p.askRemainingFeatures(all)[9] == 0);
+        for (String key : all.keySet()) {
+            check(p.model.permits(p.setSwitch(key, true)));
+            check(p.model.permits(p.setSwitch(key, false)));
+        }
         check(Arrays.equals(Arrays.copyOfRange(p.askGestures(),9,12), Protocol.bytes(2,1,2)));
         check(p.subscribe()[9] == 12);
         check(receive(0x0204,0xf1,2,1,3,6,0).get("touchAction").equals(6));

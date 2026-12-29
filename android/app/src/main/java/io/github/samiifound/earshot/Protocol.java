@@ -231,10 +231,16 @@ final class Protocol {
     }
 
     byte[] askFeatures() {
+        return askRemainingFeatures(java.util.Collections.emptyMap());
+    }
+
+    // A partial reply is not proof that the omitted switches are disabled.
+    byte[] askRemainingFeatures(Map<String, Object> reported) {
         byte[] payload = new byte[SWITCHES.size() + 1];
         int at = 1;
         for (Map.Entry<Integer, String> entry : SWITCHES.entrySet()) {
-            if (model.supports(entry.getValue())) payload[at++] = entry.getKey().byteValue();
+            if (model.supports(entry.getValue()) && !reported.containsKey(entry.getValue()))
+                payload[at++] = entry.getKey().byteValue();
         }
         payload[0] = (byte) (at - 1);
         return build(ASK_FEATURES, Arrays.copyOf(payload, at));

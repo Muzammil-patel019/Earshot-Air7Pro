@@ -22,14 +22,25 @@ final class BluetoothCheck {
         results.clear();
         probe("Battery", p.askBattery(), Protocol.BATTERY, "battery");
         probe("Noise control", p.askNoise(), Protocol.NOISE, "ancMode");
-        probe("Features", p.askFeatures(), Protocol.FEATURES, null);
+        Protocol.Message features = probe("Features", p.askFeatures(), Protocol.FEATURES, null);
+        if (p.model == Models.AIR7_PRO) {
+            // Only retry a partial read on explicit request. No extra handshake traffic.
+            if (features != null && !features.isRefusal() && !features.values.isEmpty()) {
+                byte[] remaining = p.askRemainingFeatures(features.values);
+                if (remaining[9] != 0) probe("Remaining switches", remaining, Protocol.FEATURES, null);
+            }
+            probe("Noise cycle", p.askNoiseCycle(), Protocol.NOISE, "ancCycleMask");
+            probe("Active EQ", p.askEqualizer(), Protocol.EQ, "eqId");
+            probe("Wear sensors", p.askWorn(), Protocol.WORN, null);
+            probe("Paired devices", p.askDevices(), Protocol.DEVICES, "devices");
+        }
         if (p.model.air()) probe("Gestures", p.askGestures(), Protocol.GESTURES, "gestures");
         if (p.model.customEq()) probe("Saved EQ", p.askPresets(), Protocol.EQ_PRESETS, "eqPresets");
         probe("Firmware", p.askFirmware(), Protocol.FIRMWARE, "firmware");
         return String.join("\n", results);
     }
 
-    private void probe(String label, byte[] frame, int response, String key) {
+    private Protocol.Message probe(String label, byte[] frame, int response, String key) {
         long start = SystemClock.elapsedRealtime();
         Protocol.Message reply = reader.ask(frame, response);
         long elapsed = SystemClock.elapsedRealtime() - start;
@@ -40,6 +51,7 @@ final class BluetoothCheck {
         else if ("firmware".equals(key) && ((Map<?, ?>) reply.values.get(key)).isEmpty()) status = "no data";
         else status = elapsed + " ms";
         results.add(label + " · " + status);
+        return reply;
     }
 
     static String versions(Map<String, String> firmware) {

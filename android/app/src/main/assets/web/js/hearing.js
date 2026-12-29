@@ -117,17 +117,17 @@
     const profile = done ? curves(stops) : null;
     const even = done && [...profile.left, ...profile.right].every((gain) => !gain);
     $("hearing-title").textContent = testing
-      ? `${side === "left" ? "Left" : "Right"} ear, tone ${(at % PITCHES.length) + 1} of ${PITCHES.length}`
+      ? `${side === "left" ? "Left" : "Right"} ear · ${PITCHES[at % PITCHES.length]} Hz`
       : done
         ? "Your hearing profile"
         : "Hearing test";
     $("hearing-text").textContent = testing
-      ? "Slide until you can only just hear the tone."
+      ? "Tone " + (at + 1) + " of 12. Slide until you can just hear it."
       : done
         ? even
           ? "Both ears hear all tones about equally well, so there is nothing to change."
           : "This is how much each ear gets extra, from low tones to high ones. You can switch it off at any time."
-        : "Put both buds in, find a quiet place and set the volume to about half. You'll hear 12 soft tones, one ear at a time. It takes about two minutes, and it isn't a medical test.";
+        : "Put both buds in, find a quiet place and start at a comfortable low volume. You'll hear 12 soft tones, one ear at a time. It takes about two minutes, and it isn't a medical test.";
     $("hearing-level").hidden = !testing;
     $("hearing-result").hidden = !done || even;
     if (done) $("hearing-result").innerHTML = chart(profile);
@@ -218,7 +218,14 @@
 
   // The row on the Equalizer page
 
+  let testRoute;
+  const route = () => state.profileSession ?? state.outputId;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) close(); });
   function renderHearing() {
+    if (modal.classList.contains("open") && (!state.connected || route() !== testRoute)) {
+      close();
+      app.showToast("Audio output changed. Restart the hearing test.");
+    }
     const { hearing, hearingOn } = state;
     const blocked = /not detected/i.test(state.eqApoText ?? "") || state.eqStatus === "refused";
     const date = hearing?.date
@@ -243,6 +250,7 @@
       app.showToast("Connect your earbuds first.");
       return;
     }
+    testRoute = route();
     stops = [];
     at = -1;
     show();

@@ -76,7 +76,7 @@
       col.className = "digit";
       col.innerHTML = `<b>${STRIP}</b>`;
       wrap.prepend(col);
-      void col.offsetHeight; // start from 0 so a new digit rolls in
+      // New columns start at the reported digit. Existing columns still roll.
     }
     [...wrap.children].forEach((col, i) => {
       col.style.setProperty("--d", text[i]);

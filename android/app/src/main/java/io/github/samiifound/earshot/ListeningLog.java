@@ -44,7 +44,9 @@ final class ListeningLog {
     ListeningLog(Store store) {
         this.store = store;
         for (String line : store.load().split("\n")) {
-            String[] words = line.split(" ");
+            line = line.trim();
+            if (line.isEmpty()) continue;
+            String[] words = line.split(" +");
             if (line.startsWith(WORN)) {
                 readWorn(words);
                 continue;
@@ -54,7 +56,10 @@ final class ListeningLog {
             if (!isDay && !isMonth) continue;
             float[] row = new float[words.length - 1];
             try {
-                for (int i = 0; i < row.length; i++) row[i] = Float.parseFloat(words[i + 1]);
+                for (int i = 0; i < row.length; i++) {
+                    row[i] = Float.parseFloat(words[i + 1]);
+                    if (!Float.isFinite(row[i])) throw new NumberFormatException();
+                }
             } catch (NumberFormatException e) {
                 continue;
             }

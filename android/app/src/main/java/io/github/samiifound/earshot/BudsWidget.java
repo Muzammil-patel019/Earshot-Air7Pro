@@ -42,7 +42,8 @@ public class BudsWidget extends AppWidgetProvider {
     static void refresh(EarshotApp app) {
         Battery battery = app.battery();
         String now = app.isConnected() + app.mode() + battery.left + battery.right + battery.box
-                + app.caseLevel() + caseLabel(app);
+                + app.caseLevel() + caseLabel(app) + battery.chargingLeft + battery.chargingRight
+                + battery.chargingBox + app.alertLevel();
         if (now.equals(shown)) return;
         shown = now;
         draw(app);
@@ -98,7 +99,12 @@ public class BudsWidget extends AppWidgetProvider {
                 R.id.widget_right_level, battery.right);
         setLevel(app, views, R.id.widget_case_ring, R.id.widget_case_low,
                 R.id.widget_case_level, app.caseLevel());
-        views.setTextViewText(R.id.widget_case_label, caseLabel(app));
+        views.setTextViewText(R.id.widget_left_label, app.getString(R.string.widget_left)
+                + (battery.chargingLeft ? " ⚡" : ""));
+        views.setTextViewText(R.id.widget_right_label, app.getString(R.string.widget_right)
+                + (battery.chargingRight ? " ⚡" : ""));
+        views.setTextViewText(R.id.widget_case_label, caseLabel(app)
+                + (battery.chargingBox && battery.box != null ? " ⚡" : ""));
 
         String mode = app.isConnected() ? app.mode() : "";
         setMode(app, views, 1, R.id.widget_cancelling, R.id.widget_cancelling_on,
@@ -124,10 +130,10 @@ public class BudsWidget extends AppWidgetProvider {
         return DateUtils.formatDateTime(app, time, style);
     }
 
-    private static void setLevel(Context context, RemoteViews views, int ring, int low, int text,
+    private static void setLevel(EarshotApp context, RemoteViews views, int ring, int low, int text,
             Integer level) {
         int value = level == null ? 0 : level;
-        boolean isLow = value <= Battery.LOW;
+        boolean isLow = level != null && value <= (text == R.id.widget_case_level ? 15 : context.alertLevel());
         views.setProgressBar(isLow ? low : ring, 100, value, false);
         views.setViewVisibility(ring, isLow ? View.INVISIBLE : View.VISIBLE);
         views.setViewVisibility(low, isLow ? View.VISIBLE : View.INVISIBLE);

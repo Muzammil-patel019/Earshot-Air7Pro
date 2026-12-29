@@ -97,7 +97,7 @@ public class StatusService extends Service implements EarshotApp.Watcher {
             ending = true;
             main.postDelayed(end, GRACE);
         }
-        String now = title() + text() + app.mode();
+        String now = title() + text() + app.mode() + app.noiseReady();
         if (now.equals(shown)) return;
         Notification notification = build();
         try {
@@ -129,6 +129,8 @@ public class StatusService extends Service implements EarshotApp.Watcher {
         if (battery.left != null) parts.add(getString(R.string.status_left, battery.left));
         if (battery.right != null) parts.add(getString(R.string.status_right, battery.right));
         if (battery.box != null) parts.add(getString(R.string.status_case, battery.box));
+        if (battery.chargingLeft || battery.chargingRight || battery.chargingBox)
+            parts.add("Charging");
         return parts.isEmpty() ? getString(R.string.status_connected) : String.join("  ", parts);
     }
 
@@ -143,7 +145,7 @@ public class StatusService extends Service implements EarshotApp.Watcher {
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setOngoing(true);
-        if (app.isConnected()) {
+        if (app.noiseReady()) {
             builder.setSubText(getString(Modes.label(app.mode())));
             builder.addAction(action(1, app.lastCancelling(), R.string.mode_cancelling));
             builder.addAction(action(2, "TRANSPARENCY", R.string.mode_transparency));

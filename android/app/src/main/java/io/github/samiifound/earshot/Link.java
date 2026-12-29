@@ -55,6 +55,7 @@ final class Link {
     private final ArrayBlockingQueue<Protocol.Message> answers = new ArrayBlockingQueue<>(16);
     private volatile int awaited = -1, awaitedSequence = -1;
     private final java.util.Set<Integer> refreshing = new java.util.HashSet<>();
+    private volatile boolean batteryReported;
     private volatile BluetoothSocket socket;
     private volatile boolean connected;
     private volatile Integer product;
@@ -143,8 +144,14 @@ final class Link {
 
     // Connection
 
-    /** Tries to connect now, and starts the count of attempts again. */
+    // Activity resumes, ACL broadcasts and settings refreshes can arrive
+    // together. Keep the existing connection attempt and its backoff.
     synchronized void wake() {
+        if (connected || suspended || (next != null && !next.isDone())) return;
+        restart();
+    }
+
+    synchronized void restart() {
         attempts = 0;
         schedule(0);
     }
@@ -230,6 +237,7 @@ final class Link {
             if (generation != routeGeneration || suspended) { close(opened); return false; }
             protocol.model = Models.OTHER;
             product = null;
+            batteryReported = false;
             socket = opened;
             address = device.getAddress();
             openedAt = System.nanoTime();
@@ -283,7 +291,11 @@ final class Link {
         // Serialize discovery. Firmware can drop consecutive queries on a busy link.
         Models model = protocol.model;
         query(protocol.subscribe());
-        query(protocol.askBattery());
+        // Give the control channel time to settle after a failed session.
+        // Skip a redundant battery read if the subscription already delivered it.
+        if (attempts > 0) pause(650);
+        if (origin != socket) return false;
+        if (!batteryReported) query(protocol.askBattery());
         query(protocol.askNoise());
         query(protocol.askFeatures());
         if (model.air()) {
@@ -409,6 +421,7 @@ final class Link {
             protocol.model = Models.of(product);
         }
         protocol.applyModel(message);
+        if (message.values.containsKey("battery")) batteryReported = true;
         if (message.matches(awaited, awaitedSequence)) answers.offer(message);
         Models model = protocol.model;
         if (model.customEq() && message.command == Protocol.EQ_CHANGED) refresh(Protocol.ASK_EQ_PRESETS);

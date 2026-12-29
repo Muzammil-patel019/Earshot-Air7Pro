@@ -4,10 +4,10 @@ import mimetypes
 import shutil
 from zipfile import ZipFile
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("legacy", "webgl", "flat", "bluetooth", "standard", "reconnect")
+SCENARIOS = ("history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
 
 
 def exercise(browser, apk, scenario):
@@ -25,7 +25,8 @@ def exercise(browser, apk, scenario):
         route.fulfill(status=200, body=apk.read(name), content_type=mime)
 
     page.route("**/*", respond)
-    page.add_init_script("""window.EarshotAndroid = {call(id, method) {
+    page.add_init_script("""window.EarshotAndroid = {call(id, method, args) {
+        window.lastArgs = JSON.parse(args || "[]");
         window.lastCall = method;
         queueMicrotask(() => window.__answer(id, true));
     }};""")
@@ -40,7 +41,11 @@ def exercise(browser, apk, scenario):
             };
         """)
 
-    page.goto(BASE + "index.html" + ("?flat" if scenario == "flat" else ""))
+    if scenario in ("air7", "standard"):
+        # Keep the transient card available through slow software WebGL frames.
+        page.add_init_script("""const schedule = window.setTimeout.bind(window);
+            window.setTimeout = (fn, ms, ...args) => schedule(fn, ms === 3800 ? 90000 : ms, ...args);""")
+    page.goto(BASE + "index.html" + ("?flat" if scenario in ("flat", "return") else ""))
     page.evaluate("""scenario => {
         const audio = scenario === "standard";
         window.__applyTheme({mode:"Dark", override:"auto"});
@@ -61,6 +66,202 @@ def exercise(browser, apk, scenario):
         page.locator("#welcome-skip").click()
     if scenario == "standard":
         assert page.locator("#media-panel").is_visible()
+        assert page.locator(".audio-disc").is_visible()
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""__budsUpdate({outputName:"realme Buds Air 5 Pro", vendor:false,
+            standardBattery:"73%", battery:{left:91,right:64,case:90}})""")
+        assert page.locator("#media-panel #home-stage.is-on").is_visible()
+        assert page.locator("#setup-air").is_visible()
+        assert page.locator("#connection-levels").inner_text() == "73%"
+        page.locator("#connection-close").click()
+        page.locator("#setup-air").click()
+        assert page.locator("#color-name").inner_text() == "Pearl White"
+        assert "realme Buds Air 5 Pro" in page.locator("#color-hint").inner_text()
+        page.locator("#color-options .is-blue").click()
+        assert page.evaluate("window.lastCall") == "set_bud_color"
+        assert page.evaluate("window.lastArgs") == ["blue"]
+        assert page.locator("html").get_attribute("data-finish") == "blue"
+        page.locator("#profile-next").click()
+        assert page.locator("#profile-anc").is_hidden()
+        assert page.locator("#profile-restore").is_hidden()
+        page.locator("#profile-panel [data-channel=right]").click()
+        assert page.evaluate("window.lastCall") == "check_channel"
+        page.locator("#matchFinish").click()
+        assert page.locator("html").get_attribute("data-finish") == ""
+        assert page.evaluate("window.lastArgs") == ["matchFinish", False]
+        page.locator("#connectionCard").click()
+        assert page.evaluate("window.lastArgs") == ["connectionCard", False]
+        page.locator("#profile-done").click()
+        assert page.locator("#setup-air").is_hidden()
+        page.evaluate('__budsUpdate({outputName:"realme Buds Air 7 Pro",budColor:"green"})')
+        assert page.locator("#settings-color").text_content() == "Racing Green"
+        page.evaluate('__budsUpdate({outputName:"realme Buds Air 5 Pro",budColor:"blue"})')
+        assert page.locator("#settings-color").text_content() == "Sky Blue"
+        assert page.locator(".audio-disc").is_hidden()
+        assert page.locator("#home-lanes").is_hidden()
+        assert page.locator("#media-battery").inner_text() == "73%"
+        assert page.locator("#air7-open").is_hidden()
+        page.evaluate("__budsUpdate({vendor:true,productId:12345})")
+        assert page.locator("#media-panel #home-lanes").is_visible()
+        page.evaluate('__budsUpdate({vendor:false,outputName:"iQOO TWS 1e",productId:null})')
+        assert page.locator(".audio-disc").is_visible()
+        assert page.locator(".home-top #home-stage").count() == 1
+        assert page.locator(".home-panel #home-lanes").count() == 1
+    if scenario == "air7":
+        page.emulate_media(reduced_motion="reduce")
+        for pid in (0x064812, 0x066812, 0x064C12):
+            page.evaluate("""pid => __budsUpdate({connected:true, vendor:true, hasAnc:true,
+                standard:false, missing:null, productId:pid, airControls:true,
+                battery:{left:84,right:56,case:70}})""", pid)
+            assert page.locator("#home-stage.is-on").is_visible()
+            assert page.locator("body.other-model").count() == 0
+            assert page.locator("#meter-left .on").count() == 43
+            assert page.locator("#meter-right .on").count() == 29
+        page.evaluate("""__budsUpdate({outputName:"realme Buds Air 7 Pro",profileSession:42,
+            hardwareName:"realme Buds Air 7 Pro",preferredNoise:"ANC_MAX",ancMode:"OFF",
+            gestures:{"left:double":1},preferredGestures:{"left:double":6}})""")
+        assert page.locator("#connection-levels").text_content() == "L 84% · R 56% · Case 70%"
+        page.locator("#connection-close").click()
+        page.evaluate('BudsApp.navigateTo("color")')
+        page.locator("#profile-next").click()
+        assert page.locator("#profile-restore").is_visible()
+        page.locator("#profile-restore").click()
+        assert page.evaluate("window.lastCall") == "set_gesture"
+        assert page.evaluate("window.lastArgs") == ["left","double",6]
+        page.evaluate('__budsUpdate({outputId:83,ancMode:"ANC_MAX",gestures:{"left:double":6}})')
+        assert page.locator("#connection-card").is_hidden()
+        assert page.locator("#profile-restore").is_hidden()
+        page.evaluate("""() => {
+            __budsUpdate({connected:true, vendor:true, hasAnc:true, standard:false, missing:null,
+                productId:0x064c12, airControls:true, gameMode:false, inEar:true, outputId:8});
+            BudsApp.navigateTo("app_settings");
+        }""")
+        page.locator("#air7-open").click()
+        assert page.locator("#air7-status").inner_text() == "2 of 10 switches reported"
+        assert page.locator("#air7-dynamicBass").is_hidden()
+        assert page.locator("#air7-inEar").get_attribute("aria-checked") == "true"
+        page.locator("#air7-gameMode").click()
+        assert page.evaluate("window.lastCall") == "set_switch"
+        assert page.evaluate("window.lastArgs") == ["gameMode", True]
+        assert page.locator("#air7-gameMode").get_attribute("aria-checked") == "false"
+        page.locator("#air7-refresh").click()
+        assert page.evaluate("window.lastCall") == "check_link"
+        page.evaluate("""__budsUpdate({checkingLink:true, gameMode:true, hiRes:false, spatialAudio:true,
+            windNoise:true, dynamicBass:false, volumeEnhancer:true, autoAnswer:false, dualEnabled:true, findPhone:false})""")
+        assert page.locator("#air7-gameMode").is_disabled()
+        page.evaluate("__budsUpdate({checkingLink:false})")
+        assert page.locator("#air7-status").inner_text() == "10 of 10 switches reported"
+        assert page.locator("#air7-gameMode").get_attribute("aria-checked") == "true"
+        assert page.locator("#air7-groups [role=switch]:enabled").count() == 10
+        page.evaluate("__budsUpdate({connected:false, vendor:false, hasAnc:false, productId:null})")
+        assert page.locator("#page-air7").is_hidden()
+        assert page.locator("#air7-open").is_hidden()
+        page.evaluate("BudsApp.navigateTo('home')")
+    if scenario == "history":
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""() => {
+          const t = Date.now();
+          __budsUpdate({connected:true, standard:false, missing:null, vendor:true, airControls:true,
+            productId:0x066812, profileSession:8, connectionCard:false, outputName:"realme Buds Air8",
+            battery:{left:63,right:57,case:40},batteryHistory:[
+              [t-7200000,95,90,65],[t-6300000,90,85,-1],[t,63,57,40]
+            ].join(";")});
+          BudsApp.navigateTo("listening");
+        }""")
+        expect(page.locator("#charge-readout")).to_contain_text("Left 63%")
+        assert page.locator("#charge-plot circle").count() == 8
+        assert page.locator("#charge-plot g path:not(.charge-grid)").count() == 2
+        page.locator("#charge-position").press("ArrowLeft")
+        expect(page.locator("#charge-readout")).to_contain_text("Case —")
+        page.evaluate("__budsUpdate({profileSession:9,batteryHistory:''})")
+        assert page.locator("#charge-history").is_hidden()
+        page.evaluate("BudsApp.navigateTo('app_settings')")
+        for key in ("caseAlert","readyAlert"):
+            page.locator("#" + key).click()
+            assert page.evaluate("lastCall") == "battery_option"
+            assert page.evaluate("lastArgs") == [9,key,True]
+        page.evaluate("__budsUpdate({readyAlert:true,caseAlert:true})")
+        assert page.locator("#caseAlert").get_attribute("aria-checked") == "true"
+        page.evaluate("__budsUpdate({connected:false,vendor:false})")
+        assert page.locator("#readyAlert-row").is_hidden()
+        page.evaluate("BudsApp.navigateTo('home')")
+    if scenario == "return":
+        page.evaluate("""__budsUpdate({connected:true,standard:false,missing:null,vendor:true,
+          deviceName:"realme Buds Air8",outputName:"realme Buds Air8",profileSession:41,
+          productId:0x066812,airControls:true,connectionCard:false,alertLevel:30,
+          curveMemories:[null,[1,2,0,0,0,-1],null],battery:{left:80,right:65,case:40}})""")
+        expect(page.locator("#lane-right")).not_to_have_class("lane awaiting-lift")
+        page.wait_for_function("!document.querySelector('#lane-right').classList.contains('awaiting-lift')")
+        page.wait_for_timeout(1250)
+        page.evaluate("""__budsUpdate({connected:false,missing:"pairing",vendor:false,
+            standard:false,profileSession:42,airControls:false,productId:null,battery:{}})""")
+        expect(page.locator("#home-lanes")).to_have_class("lanes returning")
+        page.wait_for_function("document.querySelector('#meter-right .drained')")
+        assert not page.locator("#meter-left .drained").count()
+        page.evaluate("__budsUpdate({mediaVolume:7})")
+        page.wait_for_function("document.querySelector('#meter-left .drained')")
+        assert not page.locator("#meter-case .drained").count()
+        page.wait_for_function("document.querySelector('#meter-case .drained')")
+        expect(page.locator("#home-lanes")).to_be_hidden()
+        assert not page.locator(".drained").count()
+        assert page.evaluate("BudsApp.state.battery") == {}
+        page.evaluate("""__budsUpdate({connected:true,missing:null,vendor:true,airControls:true,
+            profileSession:43,productId:0x066812,battery:{left:75,right:60,case:32}});
+            BudsApp.navigateTo('equalizer')""")
+        page.locator("#curve-slots button").nth(1).click()
+        page.locator("#curve-load").click()
+        assert page.evaluate("lastCall") == "curve_memory"
+        assert page.evaluate("lastArgs") == [43,1,False]
+        page.locator("#curve-save").click()
+        assert page.evaluate("lastArgs") == [43,1,True]
+        page.locator("#btn-hearing").click()
+        assert page.locator("#hearing-modal.open").count()
+        page.evaluate("__budsUpdate({profileSession:44})")
+        assert not page.locator("#hearing-modal.open").count()
+        page.evaluate("BudsApp.navigateTo('app_settings')")
+        page.locator("#alert-level").select_option(label="40%")
+        assert page.evaluate("lastCall") == "set_alert_level"
+        assert page.evaluate("lastArgs") == [44,40]
+        page.evaluate("BudsApp.navigateTo('home')")
+    if scenario == "switch":
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""__budsUpdate({connected:true,vendor:true,airControls:true,missing:null,
+            profileSession:1,deviceName:"realme Buds Air8",outputName:"realme Buds Air8",
+            productId:0x066812,budColor:"white",battery:{left:100,right:100,case:40}})""")
+        assert page.locator("#connection-card").is_visible()
+        assert page.locator("#connection-card").evaluate("""el => el.getBoundingClientRect().right <=
+            document.getElementById('device-picker').getBoundingClientRect().left""")
+        page.evaluate("""__budsUpdate({connected:false,vendor:false,airControls:false,missing:"pairing",
+            profileSession:2,deviceName:"realme Buds Air 7 Pro",outputName:"",productId:null,budColor:"black"})""")
+        expect(page.locator("#topbar-title")).to_have_text("realme Buds Air8")
+        assert page.locator("html").get_attribute("data-finish") == "white"
+        assert page.locator("#home-avg-val").inner_text() == "Disconnected"
+        assert page.locator("#connection-card").is_hidden()
+        page.evaluate("""__budsUpdate({connected:true,standard:true,candidate:true,missing:null,
+            profileSession:3,outputName:"realme Buds Air 7 Pro",budColor:"green",battery:{case:90}})""")
+        assert page.locator("#home-lanes").is_hidden()
+        assert not page.locator("#meter-case .on").count()
+        assert page.locator("html").get_attribute("data-finish") == "green"
+        page.evaluate("""__budsUpdate({vendor:true,airControls:true,standard:false,productId:0x064c12,
+            battery:{left:85,right:75,case:90}})""")
+        assert page.locator("#home-lanes").is_visible()
+        assert page.locator("#meter-case .on").count() == 46
+        assert page.locator("#topbar-title").text_content() == "realme Buds Air 7 Pro"
+    if scenario == "pairing":
+        page.evaluate('__budsUpdate({missing:"pairing"})')
+        page.wait_for_timeout(1600)
+        assert page.locator("#home-fix").is_visible()
+        page.evaluate('__budsUpdate({missing:null, connected:true, standard:true, candidate:true, vendor:false, outputId:8})')
+        assert page.locator("#media-panel").is_hidden()
+        assert page.locator("#home-stage.is-searching").is_visible()
+        page.wait_for_timeout(1200)
+        assert page.locator("#home-stage .orb").count() == 2
+        assert page.locator("#home-stage .orb-l").evaluate("el => getComputedStyle(el).animationName") == "orbit"
+        assert page.locator("#home-lanes").is_hidden()
+        assert page.locator("#home-avg-val").inner_text() == "Connecting…"
+        page.evaluate('__budsUpdate({mediaVolume:7})')
+        page.locator("#media-panel").wait_for(state="visible", timeout=9000)
+        assert page.locator("#topbar-status-text").inner_text() == "Android audio"
     if scenario == "reconnect":
         for verified in (True, False, True):
             page.evaluate("""verified => window.__budsUpdate({
@@ -70,8 +271,11 @@ def exercise(browser, apk, scenario):
                 battery:{left:verified ? 100 : null, right:verified ? 100 : null, case:null},
                 outputName:"realme Buds Air 7 Pro", outputKind:"Bluetooth · A2DP"
             })""", verified)
-            assert page.locator("#media-panel").is_visible() != verified
-            assert page.locator("#topbar-status-text").inner_text() == ("Connected" if verified else "Android audio")
+            assert page.locator("#media-panel").is_hidden()
+            assert page.locator("#home-stage").is_visible()
+            if page.locator("#connection-card").is_visible():
+                page.locator("#connection-close").click()
+            assert page.locator("#topbar-status-text").inner_text() == ("Connected" if verified else "Connecting…")
             if verified:
                 page.evaluate("BudsApp.navigateTo('app_settings')")
                 assert "Tap Test" in page.locator("#connection-hint").inner_text()

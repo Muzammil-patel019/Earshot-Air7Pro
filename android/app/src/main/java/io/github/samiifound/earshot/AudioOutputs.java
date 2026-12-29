@@ -192,6 +192,13 @@ final class AudioOutputs {
 
     AudioDeviceInfo current() { return selected; }
     String name() { AudioDeviceInfo device = selected; return device == null ? "" : label(device); }
+    String finishKey() {
+        AudioDeviceInfo device = selected;
+        if (device != null) for (AudioCatalog.Route route : routes) {
+            if (route.id == device.getId()) return AudioCatalog.finishKey(route, paired);
+        }
+        return null;
+    }
     void describe(JSONObject state) throws JSONException {
         JSONArray rows = new JSONArray(), saved = new JSONArray();
         Set<Integer> seen = new HashSet<>();

@@ -53,6 +53,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private static final int ALERT_LOW = 2;
     private static final int ALERT_AWAY = 3;
     private static final int ALERT_CHARGE = 4;
+    private static final int ALERT_CASE = 5, ALERT_READY = 6;
     private static final int VERY_LOW = 10;
     private static final long AWAY_AFTER = 15000;
     // The buds report a changed level themselves. This is only in case that got lost.
@@ -70,7 +71,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private static final long DAY = 86400000;
     private static final List<String> ANSWERS_ONLY = Arrays.asList("worn", "eqChanged");
     static final List<String> OPTIONS =
-            Arrays.asList("background", "lowAlert", "awayAlert", "lastSeenOn", "reminder", "welcomed");
+            Arrays.asList("background", "lowAlert", "awayAlert", "lastSeenOn", "reminder", "welcomed", "matchFinish", "connectionCard");
     private static final List<String> OFF_AT_FIRST =
             Arrays.asList("awayAlert", "lastSeenOn", "welcomed");
 
@@ -81,7 +82,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Watcher> watchers = new ArrayList<>();
     private final Equalizer equalizer = new Equalizer();
-    private SharedPreferences saved;
+    private SavedSettings saved;
     private LastCrash diagnostics;
     private String crashReport; // null once it has been dealt with
     private BluetoothAdapter adapter;
@@ -157,14 +158,47 @@ public class EarshotApp extends Application implements Link.Listener {
         link.suspended = true;
         link.route(outputs.current());
     }
+    // The address stays in native preferences. A session number lets the UI
+    // discard stale setup and connection events without exposing the address.
+    private String profile;
+    private int profileSession;
+    private BatteryHistory history;
+    private boolean readyArmed;
+    private Battery earlyReport;
+    private String pref(String name) {
+        return profile == null ? name : profile + "." + name;
+    }
+    private void selectProfile() {
+        String next = outputs.finishKey();
+        if (java.util.Objects.equals(next, profile)) return;
+        profile = next;
+        profileSession++;
+        earlyReport = null;
+        readyArmed = false;
+        history = profile == null ? null : new BatteryHistory(
+                saved.getString(pref("battery_history"), ""), System.currentTimeMillis());
+        alertedAt = 100;
+        if (profile != null && !saved.contains(pref("initialized"))) {
+            SharedPreferences.Editor edit = saved.edit();
+            // Preserve the previous shared setup as a starting point on upgrade.
+            for (String name : Arrays.asList("eq_preset", "eq_gains", "eq_custom", "last_cancelling")) {
+                String old = saved.getString(name, null);
+                if (old != null) edit.putString(pref(name), old);
+            }
+            edit.putBoolean(pref("initialized"), true).apply();
+        }
+        lastCancelling = saved.getString(pref("last_cancelling"), "ANC_MAX");
+    }
     private void outputChanged() {
         if (outputs == null) return;
+        selectProfile();
         if (link.output != outputs.current() && !link.rebind(outputs.current())) {
             if (channelCheck != null) channelCheck.cancel();
             if (link.output != null && outputs.current() == null && !connected && option("lastSeenOn"))
                 lastSeen.remember();
             lastAudioTick = SystemClock.elapsedRealtime();
             wantedNoise = null;
+            earlyReport = null;
             link.route(outputs.current());
             if (connected) onLink(false);
             // The link worker checks permissions and bonded devices off the launch thread.
@@ -207,7 +241,7 @@ public class EarshotApp extends Application implements Link.Listener {
     @Override
     public void onCreate() {
         super.onCreate();
-        saved = getSharedPreferences("earshot", MODE_PRIVATE);
+        saved = new SavedSettings(getSharedPreferences("earshot", MODE_PRIVATE));
         crashReport = diagnostics.report(this, saved);
         lastCancelling = saved.getString("last_cancelling", lastCancelling);
         BluetoothManager manager = getSystemService(BluetoothManager.class);
@@ -431,7 +465,7 @@ public class EarshotApp extends Application implements Link.Listener {
     void reconnect() {
         link.drop();
         if (connected) onLink(false);
-        link.wake();
+        link.restart();
         changed();
     }
 
@@ -458,10 +492,17 @@ public class EarshotApp extends Application implements Link.Listener {
 
     @Override
     public void onLink(boolean isConnected) {
+        if (!isConnected) earlyReport = null;
         if (connected == isConnected) { changed(); return; }
         diagnostics.stage(isConnected ? "control link connected" : "control link closed");
         connected = isConnected;
+        if (!connected) readyArmed = false;
         if (connected) {
+            // Some buds send battery during discovery, before profile verification.
+            if (earlyReport != null) {
+                recordBattery(earlyReport);
+                earlyReport = null;
+            }
             touchLock = loadTouchLock();
             lastSeen.stop();
             listenedAt = SystemClock.elapsedRealtime();
@@ -574,7 +615,7 @@ public class EarshotApp extends Application implements Link.Listener {
         mode = next;
         if (!mode.startsWith("ANC_")) return;
         lastCancelling = mode;
-        saved.edit().putString("last_cancelling", mode).apply();
+        saved.edit().putString(pref("last_cancelling"), mode).apply();
     }
 
     // Settings on the earbuds. `done` hears whether they were accepted.
@@ -662,7 +703,10 @@ public class EarshotApp extends Application implements Link.Listener {
 
             @Override
             void done(boolean ok) {
-                if (ok) setMode(next);
+                if (ok) {
+                    setMode(next);
+                    saved.edit().putString(link.devicePref("preferred_noise"), next).apply();
+                }
                 if (done != null) done.done(ok);
                 changed();
             }
@@ -736,7 +780,10 @@ public class EarshotApp extends Application implements Link.Listener {
 
             @Override
             void done(boolean ok) {
-                if (ok) gestures.put(key, action);
+                if (ok) {
+                    gestures.put(key, action);
+                    saved.edit().putInt(link.devicePref("preferred_" + key), action).apply();
+                }
                 done.done(ok);
                 changed();
             }
@@ -860,12 +907,16 @@ public class EarshotApp extends Application implements Link.Listener {
     // Settings on this phone
 
     boolean option(String name) {
-        return saved.getBoolean(name, !OFF_AT_FIRST.contains(name));
+        return saved.getBoolean(optionKey(name), !OFF_AT_FIRST.contains(name));
+    }
+
+    private String optionKey(String name) {
+        return name.equals("matchFinish") || name.equals("connectionCard") ? pref(name) : name;
     }
 
     void setOption(String name, boolean on) {
         if (!OPTIONS.contains(name)) return;
-        saved.edit().putBoolean(name, on).apply();
+        saved.edit().putBoolean(optionKey(name), on).apply();
         if (name.equals("lastSeenOn") && !on) lastSeen.forget();
         if (name.equals("background")) {
             if (!on) StatusService.stop();
@@ -899,16 +950,21 @@ public class EarshotApp extends Application implements Link.Listener {
         }
     }
 
-    /** A colour from color.js, or null to go by what the buds report. */
+    // Legacy colours belonged to the original Air 7 Pro picker.
     void setBudColor(String color) {
-        saved.edit().putString("color", color).apply();
-        share("color", orNull(color));
+        String key = outputs.finishKey();
+        if (key == null) {
+            saved.edit().putString("color", color).apply();
+            share("color", orNull(color));
+        } else {
+            saved.edit().putString(key, color).apply();
+        }
         changed();
     }
 
     private JSONArray gains(String key) {
         try {
-            JSONArray gains = new JSONArray(saved.getString(key, "null"));
+            JSONArray gains = new JSONArray(saved.getString(pref(key), "null"));
             if (gains.length() == Equalizer.POINTS_HZ.length) return gains;
         } catch (JSONException e) {
             return null; // nothing saved yet
@@ -917,6 +973,37 @@ public class EarshotApp extends Application implements Link.Listener {
     }
 
     // Sound: the equalizer here or on the buds, and the hearing profile
+
+    // Curve memories live on the phone. Applying one is an explicit EQ action.
+    boolean curveMemory(int session, int slot, boolean store) {
+        if (profile == null || profileSession != session || slot < 0 || slot > 2) return false;
+        String key = "curve_slot_" + slot;
+        JSONArray values = gains(store ? "eq_gains" : key);
+        if (values == null && store) values = new JSONArray(Arrays.asList(0,0,0,0,0,0));
+        if (values == null) return false;
+        for (int i = 0; i < values.length(); i++) {
+            double v = values.optDouble(i, Double.NaN);
+            if (!(v >= -6 && v <= 6)) return false;
+        }
+        if (store) {
+            saved.edit().putString(pref(key), values.toString()).apply();
+            changed();
+        } else setEqualizer("Custom", values);
+        return true;
+    }
+
+    int alertLevel() {
+        int value = saved.getInt(pref("alert_level"), Battery.LOW);
+        return value == 30 || value == 40 ? value : Battery.LOW;
+    }
+
+    boolean setAlertLevel(int session, int level) {
+        if (profile == null || profileSession != session || (level != 20 && level != 30 && level != 40))
+            return false;
+        saved.edit().putInt(pref("alert_level"), level).apply();
+        changed();
+        return true;
+    }
 
     void setEqualizer(String preset, JSONArray gains) {
         useEqualizer(preset, gains);
@@ -932,8 +1019,8 @@ public class EarshotApp extends Application implements Link.Listener {
 
     private void keepEqualizer(String preset, JSONArray gains) {
         SharedPreferences.Editor edit = saved.edit();
-        edit.putString("eq_preset", preset).putString("eq_gains", gains.toString());
-        if (preset.equals("Custom")) edit.putString("eq_custom", gains.toString());
+        edit.putString(pref("eq_preset"), preset).putString(pref("eq_gains"), gains.toString());
+        if (preset.equals("Custom")) edit.putString(pref("eq_custom"), gains.toString());
         edit.apply();
     }
 
@@ -1309,7 +1396,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private JSONObject sharedEqualizer() {
         try {
             return new JSONObject()
-                    .put("preset", saved.getString("eq_preset", "Balanced"))
+                    .put("preset", saved.getString(pref("eq_preset"), "Balanced"))
                     .put("custom", orNull(gains("eq_custom")));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -1426,7 +1513,7 @@ public class EarshotApp extends Application implements Link.Listener {
         if (shared != null) {
             JSONArray custom = shared.optJSONArray("custom");
             if (custom != null && custom.length() == Equalizer.POINTS_HZ.length) {
-                saved.edit().putString("eq_custom", custom.toString()).apply();
+                saved.edit().putString(pref("eq_custom"), custom.toString()).apply();
             }
             String preset = shared.optString("preset");
             JSONArray own = gains("eq_custom");
@@ -1484,7 +1571,8 @@ public class EarshotApp extends Application implements Link.Listener {
         if (battery.box != null) {
             int level = battery.chargingBox ? 100 : battery.box;
             edit.putInt("seen_case", level).putLong("seen_case_at", time);
-            edit.putInt("case_level", battery.box);
+            if (profile != null) edit.putInt(pref("case_level"), battery.box)
+                    .putLong(pref("case_seen"), time);
         }
         edit.apply();
     }
@@ -1532,12 +1620,43 @@ public class EarshotApp extends Application implements Link.Listener {
 
     // Alerts
 
+    boolean batteryOption(int session, String key, boolean on) {
+        if (profile == null || session != profileSession || !noiseReady()) return false;
+        if (!key.equals("caseAlert") && !key.equals("readyAlert")) return false;
+        saved.edit().putBoolean(pref(key), on).apply();
+        if (key.equals("readyAlert")) readyArmed = on && BatteryHistory.armReady(false, battery);
+        changed();
+        return true;
+    }
+
+    private void recordBattery(Battery b) {
+        if (history == null || !noiseReady()) return;
+        long now = System.currentTimeMillis();
+        history.record(now, b);
+        SharedPreferences.Editor edit = saved.edit().putString(pref("battery_history"), history.encode(now));
+        boolean wasLow = saved.getBoolean(pref("case_latched"), false);
+        boolean low = BatteryHistory.caseLow(wasLow, b);
+        if (low && !wasLow && saved.getBoolean(pref("caseAlert"), false)) {
+            alert(ALERT_CASE, deviceName(), "Case at " + b.box + "%. Charge the case soon.");
+            edit.putBoolean(pref("case_latched"), true);
+        } else if (!low && wasLow) edit.putBoolean(pref("case_latched"), false);
+        if (saved.getBoolean(pref("readyAlert"), false)) {
+            boolean armed = BatteryHistory.armReady(readyArmed, b);
+            if (readyArmed && !armed && b.lowest() != null && b.lowest() >= 90)
+                alert(ALERT_READY, deviceName(), "Both earbuds have reached at least 90%.");
+            readyArmed = armed;
+        }
+        edit.apply();
+    }
+
     private void setBattery(Battery next) {
+        if (connected) recordBattery(next);
+        else earlyReport = next;
         battery = next;
         keepLevels();
         Integer lowest = battery.lowest();
         if (lowest == null) return;
-        if (battery.chargingLeft || battery.chargingRight || lowest > Battery.LOW) {
+        if (battery.chargingLeft || battery.chargingRight || lowest > alertLevel()) {
             alertedAt = 100;
             return;
         }
@@ -1588,6 +1707,10 @@ public class EarshotApp extends Application implements Link.Listener {
 
     // What the pages show. The names match `state` in state.js.
 
+    boolean noiseReady() {
+        return connected && link.verified();
+    }
+
     boolean isConnected() {
         return connected;
     }
@@ -1610,11 +1733,13 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** The last level the case reported, or null. */
     Integer caseLevel() {
-        return saved.contains("case_level") ? (Integer) saved.getInt("case_level", 0) : null;
+        if (battery.box != null) return battery.box;
+        int level = profile == null ? -1 : saved.getInt(pref("case_level"), -1);
+        return level >= 0 && level <= 100 ? level : null;
     }
 
     long caseSeenAt() {
-        return saved.getLong("seen_case_at", 0);
+        return saved.getLong(pref("case_seen"), 0);
     }
 
     /** For someone who wants to report it. */
@@ -1736,6 +1861,16 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("batteryEstimate", new JSONObject()
                     .put("left", orNull(minutes[0])).put("right", orNull(minutes[1])));
             state.put("gestures", new JSONObject(gestures));
+            JSONObject preferred = new JSONObject();
+            if (connected && model.air() && touchLock == null) {
+                for (String key : gestures.keySet()) {
+                    int code = saved.getInt(link.devicePref("preferred_" + key), -1);
+                    if (code >= 0) preferred.put(key, code);
+                }
+            }
+            state.put("preferredGestures", preferred);
+            state.put("preferredNoise", orNull(connected && model.air()
+                    ? saved.getString(link.devicePref("preferred_noise"), null) : null));
             state.put("touchLock", touchLock == null ? JSONObject.NULL : new JSONObject(touchLock));
             state.put("listening", listeningForPages());
             state.put("lastSeen", orNull(lastSeen.get()));
@@ -1753,8 +1888,20 @@ public class EarshotApp extends Application implements Link.Listener {
                         .put("is_playing", device.isPlaying));
             }
             state.put("devices", list);
-            state.put("budColor", orNull(saved.getString("color", null)));
-            state.put("eqPreset", saved.getString("eq_preset", "Balanced"));
+            String finish = outputs.finishKey();
+            boolean legacy = finish == null || model == Models.AIR7_PRO || Protocol.proName(outputs.name());
+            String fallback = legacy ? saved.getString("color", null) : null;
+            state.put("budColor", orNull(finish == null ? fallback : saved.getString(finish, fallback)));
+            state.put("profileSession", profileSession);
+            state.put("alertLevel", alertLevel());
+            state.put("batteryHistory", history == null ? "" : history.encode(System.currentTimeMillis()));
+            state.put("caseAlert", saved.getBoolean(pref("caseAlert"), false));
+            state.put("readyAlert", saved.getBoolean(pref("readyAlert"), false));
+            JSONArray memories = new JSONArray();
+            for (int i = 0; i < 3; i++) memories.put(orNull(gains("curve_slot_" + i)));
+            state.put("curveMemories", memories);
+            state.put("finishByName", finish != null && finish.startsWith("finish.name."));
+            state.put("eqPreset", saved.getString(pref("eq_preset"), "Balanced"));
             JSONArray gains = gains("eq_gains");
             state.put("eqGains", gains == null ? new JSONArray("[0,0,0,0,0,0]") : gains);
             state.put("eqCustomGains", orNull(gains("eq_custom")));

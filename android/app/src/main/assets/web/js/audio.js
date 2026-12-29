@@ -29,8 +29,9 @@
   app.renderAudio = () => {
     const s=state, basic=!!s.standard, pro=s.productId===0x064c12;
     const verified=!!(s.hasAnc ?? pro);
-    document.body.classList.toggle("basic",basic);
-    document.body.classList.toggle("other-model",!!s.connected && !basic && !pro);
+    document.body.classList.toggle("basic", basic);
+    document.body.classList.toggle("checking-profile", !!app.checkingProfile);
+    document.body.classList.toggle("other-model",!!s.connected && !basic && !s.airControls && !pro);
     document.body.classList.toggle("no-gestures",s.connected && s.airControls===false);
     $("retry-profile").hidden=!(basic && (s.vendor || s.candidate) && !s.missing);
     $("retry-note").textContent=s.productId ? "Unrecognized product ID " + s.productId.toString(16).toUpperCase().padStart(6,"0") : "Close other earbud apps, then retry if advanced controls do not appear.";
@@ -40,7 +41,7 @@
     $("alerts-title").hidden=basic;
     $("alerts-title").nextElementSibling.hidden=basic;
     $("nc-strength-wrap").hidden=s.productId===0x200005;
-    $("media-panel").hidden=!basic;
+    $("media-panel").hidden=!basic || app.checkingProfile;
     $("output-title").textContent=s.outputName || "Connect your earbuds";
     $("output-note").textContent=basic ? "Android controls available. Advanced controls require a compatible firmware profile." :
       verified ? "Device controls available over Bluetooth" : "Use Android to pair or switch audio outputs";
@@ -74,7 +75,7 @@
     $("vendor-link").hidden=!(pro || /realme/i.test(s.outputName||""));
     $("pro-slide").hidden=!pro;
     $("profile-check").closest(".row").hidden=!s.connected;
-    document.querySelector('[data-goto="color"]').hidden=!!s.connected && !pro;
+    document.querySelector('#page-app_settings [data-goto="color"]').hidden=!!s.connected && !app.isAir(s) && !pro;
     document.querySelector('[data-goto="connections"]').hidden=basic || s.productId===0x200005;
     if (s.hasAnc!=null) {
       for (const [id,key] of [["sw-in-ear","inEar"],["sw-vol-enhancer","volumeEnhancer"],["sw-spatial","spatialAudio"],["sw-game-mode","gameMode"],["sw-hi-res","hiRes"]])

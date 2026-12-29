@@ -56,6 +56,7 @@
       <main id="page-stage" class="page-stage">
         <section id="page-home" class="page is-active" data-title="">
           <div class="stack">
+            <button id="setup-air" class="btn btn-solid" data-goto="color" hidden>Set up earbuds</button>
             <div class="panel audio-card" id="media-panel" hidden>
               <span class="audio-label" id="audio-kind">Bluetooth audio</span>
               <div class="audio-disc" aria-hidden="true">
@@ -230,12 +231,22 @@
                 <span id="listen-best" class="tray-val"></span>
               </div>
             </div>
+            <section id="charge-history" class="panel rise" style="--i: 2" hidden>
+              <div class="profile-kicker">LAST 24 HOURS</div>
+              <h2 class="row-title" id="charge-name"></h2>
+              <div id="charge-readout" aria-live="polite"></div>
+              <svg id="charge-plot" viewBox="0 0 300 116" aria-hidden="true"></svg>
+              <div class="charge-axis"><span id="charge-start"></span><span id="charge-end"></span></div>
+              <input id="charge-position" type="range" min="0" max="0" value="0" aria-label="Battery reading">
+              <div class="row-hint" id="charge-caption"></div>
+            </section>
             <div class="listen-group rise" style="--i: 2">
               <h2 class="row-title">How you listened</h2>
               <div id="listen-kinds"></div>
             </div>
             <div class="listen-group rise" style="--i: 3">
               <h2 class="row-title">Battery life</h2>
+              <div id="battery-balance" class="row-hint"></div>
               <div id="listen-battery"></div>
               <div id="listen-battery-note" class="row-hint"></div>
             </div>
@@ -426,6 +437,20 @@
                   <div class="row-hint" id="stored-help"></div>
                 </div>
               </div>
+              <div class="row" id="curve-bank" hidden>
+                <div class="row-text">
+                  <div class="row-title">Sound profiles</div>
+                  <div class="row-hint">Saved on this phone for this pair</div>
+                  <div id="curve-slots" class="pills" role="group" aria-label="Sound profile">
+                    <button class="pill">Music</button><button class="pill">Voice</button><button class="pill">Travel</button>
+                  </div>
+                  <div id="curve-values" class="row-hint"></div>
+                  <div class="profile-actions">
+                    <button class="btn" id="curve-save">Save curve</button>
+                    <button class="btn btn-solid" id="curve-load">Apply</button>
+                  </div>
+                </div>
+              </div>
               <div class="row" id="row-hearing">
                 <div class="row-text">
                   <div class="row-title">Hearing profile</div>
@@ -517,6 +542,32 @@
           </div>
         </section>
 
+        <section id="page-air7" class="page" data-title="Air 7 Pro controls">
+          <div class="stack">
+            <div class="rows rise" style="--i:0">
+              <div class="row">
+                <div class="row-text">
+                  <div id="air7-status" class="row-title" aria-live="polite"></div>
+                  <div class="row-hint">Refresh reads the earbuds without changing settings.</div>
+                </div>
+                <button class="btn" id="air7-refresh">Refresh</button>
+              </div>
+              <div class="air7-meter" id="air7-meter" aria-hidden="true"></div>
+            </div>
+            <div id="air7-groups"></div>
+            <h2 class="group-title">More controls</h2>
+            <div class="rows">
+              <button class="row" data-goto="noise_control"><span class="row-title">Noise cancellation and transparency</span><span aria-hidden="true">›</span></button>
+              <button class="row" data-goto="equalizer"><span class="row-title">Factory and custom EQ</span><span aria-hidden="true">›</span></button>
+              <button class="row" data-goto="device_controls"><span class="row-title">Gestures, touch lock and noise cycle</span><span aria-hidden="true">›</span></button>
+              <button class="row" data-goto="connections"><span class="row-title">Manage paired devices</span><span aria-hidden="true">›</span></button>
+              <button class="row" data-goto="last_seen"><span class="row-title">Find my buds</span><span aria-hidden="true">›</span></button>
+              <button class="row" id="air7-fit"><span class="row-title">Ear tip fit and sensors</span><span aria-hidden="true">›</span></button>
+            </div>
+            <p class="footnote">Slide up or down on either stem for volume. Use realme Link for firmware, Golden Sound and AI translation where available.</p>
+          </div>
+        </section>
+
         <section id="page-app_settings" class="page" data-title="Settings">
           <div class="stack">
             <div id="row-crash" class="rows rise" style="--i: 0" hidden>
@@ -591,6 +642,11 @@
                   <div id="fit-status" class="row-hint" aria-live="polite"></div></div>
                 <button id="fit-start" class="btn">Start</button>
               </div>
+              <button class="row" id="air7-open" data-goto="air7" hidden>
+                <span class="row-text"><span class="row-title">Air 7 Pro controls</span>
+                  <span class="row-hint" id="air7-count"></span></span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+              </button>
               <div class="row" id="sensor-row" hidden>
                 <div class="row-text">
                   <div class="row-title">Earbud sensors</div>
@@ -652,9 +708,20 @@
               <div class="row">
                 <div class="row-text">
                   <div class="row-title">Low battery</div>
-                  <div class="row-hint">At 20% and again at 10%</div>
+                  <div class="row-hint">First alert for this pair, then again at 10%</div>
                 </div>
+                <select id="alert-level" class="btn" aria-label="First low battery alert"><option>20%</option><option>30%</option><option>40%</option></select>
                 <button id="sw-low-alert" class="pill-switch on" role="switch" aria-checked="true" aria-label="Low battery"></button>
+              </div>
+              <div class="row" id="caseAlert-row" hidden>
+                <div class="row-text"><div class="row-title">Low case battery</div>
+                  <div class="row-hint">Once at 15% or below for this pair</div></div>
+                <button id="caseAlert" class="pill-switch" role="switch" aria-checked="false" aria-label="Low case battery"></button>
+              </div>
+              <div class="row" id="readyAlert-row" hidden>
+                <div class="row-text"><div class="row-title">Buds ready</div>
+                  <div class="row-hint">When both reach 90% while connected. Requires charging reports from the case.</div></div>
+                <button id="readyAlert" class="pill-switch" role="switch" aria-checked="false" aria-label="Buds ready"></button>
               </div>
               <div class="row">
                 <div class="row-text">
@@ -802,6 +869,7 @@
                 <button class="pill" data-view="closed" aria-pressed="false">Closed</button>
               </div>
               <div class="color-stage" aria-hidden="true"><canvas id="color-buds" class="buds-3d"></canvas></div>
+              <div id="spin-help" class="row-hint">Drag sideways to rotate 360°<button class="btn" id="face-front">Front view</button></div>
               <div class="color-side">
                 <div id="color-name" class="color-name"></div>
                 <div id="color-hint" class="row-hint"></div>
@@ -826,8 +894,54 @@
                     <span class="color-chip is-green"></span>
                     <span>Racing Green</span>
                   </label>
+                  <label class="color-option">
+                    <input type="radio" name="bud-color" value="white" />
+                    <span class="color-chip is-white"></span>
+                    <span>Pearl White</span>
+                  </label>
+                  <label class="color-option">
+                    <input type="radio" name="bud-color" value="black" />
+                    <span class="color-chip is-black"></span>
+                    <span>Black</span>
+                  </label>
+                  <label class="color-option">
+                    <input type="radio" name="bud-color" value="blue" />
+                    <span class="color-chip is-blue"></span>
+                    <span>Sky Blue</span>
+                  </label>
+                </div>
+                <button id="profile-next" class="btn btn-solid" hidden>Next · Sound &amp; controls</button>
+                <button id="color-done" class="btn btn-solid">Done</button>
+              </div>
+            </div>
+            <div id="profile-panel" hidden>
+              <div class="panel">
+                <div class="profile-kicker">DEVICE PROFILE</div>
+                <h2 id="profile-name"></h2>
+                <p class="row-hint" id="profile-model"></p>
+                <button class="btn" id="profile-back">Change colour</button>
+              </div>
+              <h2 class="group-title">Stereo check</h2>
+              <div class="panel">
+                <p class="row-hint">Pause playback and lower the volume. Tap each side to hear a short tone.</p>
+                <div class="profile-actions">
+                  <button class="btn" data-channel="left">Left</button>
+                  <button class="btn" data-channel="right">Right</button>
                 </div>
               </div>
+              <h2 class="group-title">Sound for this pair</h2>
+              <div class="rows">
+                <button class="row" data-goto="equalizer"><span class="row-text">Equalizer</span><span class="row-hint" id="profile-eq"></span></button>
+                <button class="row" data-goto="noise_control" id="profile-anc"><span class="row-text">Noise control</span><span class="row-hint" id="profile-mode"></span></button>
+                <button class="row" data-goto="device_controls" id="profile-touch"><span class="row-text">Touch gestures</span><span class="row-hint">Configure</span></button>
+                <button class="row" id="profile-restore" hidden><span class="row-text"><span class="row-title">Restore saved controls</span><span class="row-hint" id="profile-diff"></span></span></button>
+              </div>
+              <h2 class="group-title">Appearance</h2>
+              <div class="rows">
+                <label class="row"><span class="row-text">Match accents to earbud colour</span><input type="checkbox" id="matchFinish"></label>
+                <label class="row"><span class="row-text">In-app connection popup</span><input type="checkbox" id="connectionCard"></label>
+              </div>
+              <button class="btn btn-solid" id="profile-done">Done</button>
             </div>
           </div>
         </section>
@@ -995,6 +1109,23 @@
       </div>
     </div>
 
+    <aside id="connection-card" hidden aria-label="Connected earbuds">
+      <svg viewBox="0 0 80 76" aria-hidden="true">
+        <g class="case-lid">
+          <rect x="6" y="6" width="68" height="38" rx="15" fill="currentColor"/>
+          <rect x="9" y="10" width="62" height="32" rx="13" fill="#202329"/>
+        </g>
+        <rect x="6" y="39" width="68" height="28" rx="12" fill="#141619"/>
+        <g fill="currentColor">
+          <path class="case-left" d="M27 22a10 10 0 1 0-4 19v10a4 4 0 0 0 8 0V31a10 10 0 0 0-4-9"/>
+          <path class="case-right" d="M53 22a10 10 0 1 1 4 19v10a4 4 0 0 1-8 0V31a10 10 0 0 1 4-9"/>
+          <path d="M5 47Q40 55 75 47V55Q75 70 60 70H20Q5 70 5 55Z"/>
+        </g>
+        <rect x="35" y="58" width="10" height="3" rx="1.5" fill="#151719"/>
+      </svg>
+      <div role="status"><strong id="connection-name"></strong><div id="connection-levels"></div></div>
+      <button id="connection-close" class="icon-btn" aria-label="Dismiss connection popup">×</button>
+    </aside>
     <script src="js/state.js"></script>
     <script src="js/motion.js"></script>
     <script src="js/buds3d.js"></script>
@@ -1015,6 +1146,8 @@
     <script src="js/hardware.js"></script>
     <script src="js/devices.js"></script>
     <script src="js/audio.js"></script>
+    <script src="js/air7.js"></script>
+    <script src="js/profile.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

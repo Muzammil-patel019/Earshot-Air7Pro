@@ -578,6 +578,15 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "set_reminder_hour":
                 app.setReminderHour(arguments.getInt(0));
                 break;
+            case "curve_memory":
+                done.done(app.curveMemory(arguments.getInt(0), arguments.getInt(1), arguments.getBoolean(2)));
+                return;
+            case "battery_option":
+                done.done(app.batteryOption(arguments.getInt(0), arguments.getString(1), arguments.getBoolean(2)));
+                return;
+            case "set_alert_level":
+                done.done(app.setAlertLevel(arguments.getInt(0), arguments.getInt(1)));
+                return;
             case "set_eq":
                 app.setEqualizer(arguments.getString(0), arguments.getJSONArray(1));
                 break;

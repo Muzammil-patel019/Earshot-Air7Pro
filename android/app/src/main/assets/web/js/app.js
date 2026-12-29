@@ -154,8 +154,8 @@
       button: "Turn on",
     },
     pairing: {
-      title: "Pair your buds first",
-      text: "Connect your earbuds for media audio in Bluetooth settings. For Air 7 Pro, hold the open case button for 3 seconds to pair.",
+      title: "Pair your buds",
+      text: "Open the case and hold its button for 3 seconds. Select your buds in Bluetooth settings.",
       button: "Bluetooth settings",
     },
     unsupported: { title: "No Bluetooth", text: "This device can't connect to earbuds." },
@@ -163,16 +163,111 @@
   Object.assign(app, { MISSING });
   $("home-fix").addEventListener("click", () => api()?.fix(state.missing));
 
+  // Keep only artwork and a label across a route removal. Never retain battery
+  // readings, writable settings or permissions from the previous session.
+  let lastAir = null;
+  const reconnect = {
+    title: "Disconnected",
+    text: "Open the case to reconnect, or choose a device in Bluetooth settings.",
+    button: "Bluetooth settings",
+  };
+  function updateHomeDevice() {
+    if (state.connected) {
+      const session = state.profileSession ?? state.outputId;
+      if (lastAir && lastAir.session !== session) {
+        homeBuds.resetPose();
+        for (const side of ["left", "right"]) delete shownEst[side];
+      }
+      lastAir = app.isAir(state) ? {
+        session, model: state.productId, name: state.deviceName, color: colorOf(state), match: state.matchFinish
+      } : null;
+    }
+    app.offlineAir = !state.connected ? lastAir : null;
+  }
+
+  // Only the visible tracks unwind. Never feed a simulated level into
+  // state, the widget, alerts or listening history.
+  let returning = false;
   const homeBuds = makeBuds($("home-buds"), {
     scale: 5.6,
     rest: { x: 13.2, z: 1.5, yaw: -30, pitch: 6, lean: -6, size: 1 },
     left: { z: -2.5 },
     caseScale: 2.45,
+    onMeter: (side, visible) => $("lane-" + side).classList.toggle("awaiting-lift", !visible),
+    onClosing(active) {
+      $("home-stage").classList.toggle("is-closing", active);
+      returning = active && !!app.offlineAir && !$("home-lanes").hidden && state.page === "home";
+      $("home-lanes").classList.toggle("returning", returning);
+      if (!active) {
+        for (const ticks of Object.values(laneTicks))
+          for (const tick of ticks) tick.classList.remove("drained");
+        if (!state.connected) queueMicrotask(renderBattery);
+      }
+    },
+    onDrain(side, remaining) {
+      if (!returning) return;
+      const filled = laneTicks[side].filter(t => t.classList.contains("on"));
+      const count = Math.ceil(filled.length * remaining);
+      filled.forEach((tick, i) => tick.classList.toggle("drained", i >= count));
+      if (!remaining) $("lane-" + side).classList.add("awaiting-lift");
+    },
   });
 
+  // Android may announce A2DP several seconds before the control socket is ready.
+  // Only defer the home player. Keep hardware controls gated by the verified state.
+  let pendingRoute = null;
+  let profileTimer;
+  function updateProfileWait() {
+    const route = state.standard && state.candidate && !state.vendor && !state.missing
+      ? JSON.stringify([state.profileSession ?? state.outputId, state.outputName]) : null;
+    if (route === pendingRoute) return;
+    pendingRoute = route;
+    clearTimeout(profileTimer);
+    app.checkingProfile = route !== null;
+    if (route) profileTimer = setTimeout(() => {
+      app.checkingProfile = false;
+      renderAll();
+    }, 8000);
+  }
+
+  // A route name selects artwork only. Android Battery Service readings
+  // are anonymous and must never be assigned to a particular earbud.
+  const stageHome = $("home-stage").parentElement;
+  const lanesHome = $("home-lanes").parentElement;
+  const mediaDisc = $("media-panel").querySelector(".audio-disc");
   function renderBattery() {
-    const b = state.battery;
-    const on = state.connected && !state.standard;
+    const routeName = (state.outputName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const mediaAir = !!(state.connected && state.standard && !state.missing &&
+      !app.checkingProfile && routeName.startsWith("realmebudsair"));
+    const on = state.connected && (!state.standard || mediaAir);
+    const b = on && (!mediaAir || state.vendor) ? state.battery : {};
+    const lanes = $("home-lanes");
+    const stage = $("home-stage");
+    if (mediaAir && stage.parentElement === stageHome) {
+      mediaDisc.before(stage, lanes);
+    } else if (!mediaAir && stage.parentElement !== stageHome) {
+      stageHome.append(stage);
+      lanesHome.append(lanes);
+    }
+    mediaDisc.hidden = mediaAir;
+    if (on) $("lane-case").classList.remove("awaiting-lift");
+    stage.classList.toggle("is-on", on);
+    // Charging buds are sitting in the case, so that's where they are shown.
+    homeBuds.show(
+      on,
+      { left: b.left != null || b.right == null, right: b.right != null || b.left == null },
+      { left: !!b.charging_left, right: !!b.charging_right },
+    );
+    if (returning && !on) {
+      $("home-avg-val").classList.add("is-words");
+      swapWords($("home-avg-val"), "Disconnecting…");
+      swapWords($("home-avg-sub"), "Returning to the case");
+      swapWords($("home-avg-est"), "Not available");
+      $("home-glow").dataset.tone = "none";
+      homeBuds.setStatus("none");
+      return;
+    }
+    if (!on) for (const side of ["left","right"]) $("lane-" + side).classList.add("awaiting-lift");
     const minutes = {};
     ["left", "right"].forEach((side) => {
       const live = on && b[side] > 0 && !b[`charging_${side}`];
@@ -192,17 +287,18 @@
     const hero = $("home-avg-val");
     const showNumber = on && lowest != null;
     hero.classList.toggle("is-words", !showNumber);
-    const need = on ? null : MISSING[state.missing];
+    const need = on ? null : app.offlineAir && state.missing === "pairing"
+      ? reconnect : MISSING[state.missing];
     hero.classList.toggle("shimmer", !on && !need);
     if (showNumber) rollNumber(hero, lowest, "%");
-    else swapWords(hero, on ? "Battery not available" : (need?.title ?? "Looking for your buds"));
-    $("home-lanes").hidden = !!need;
+    else swapWords(hero, on ? "Battery not available" : (need?.title ?? (app.checkingProfile ? "Connecting…" : "Looking for your buds")));
+    lanes.hidden = !on || !!need || (mediaAir && lowest == null);
     $("home-fix").hidden = !need?.button;
     $("home-fix").textContent = need?.button ?? "";
     swapWords(
       $("home-avg-sub"),
       !on
-        ? (need?.text ?? "Take them out of the case, close to this phone.")
+        ? (need?.text ?? (app.checkingProfile ? "Checking earbud controls and battery levels." : "Take them out of the case, close to this phone."))
         : lowest == null
           ? "Your buds are connected but haven't reported a level."
           : buds.length === 1
@@ -235,18 +331,10 @@
             : "signal";
     $("home-glow").dataset.tone = tone;
 
-    const stage = $("home-stage");
-    stage.classList.toggle("is-on", on);
-    // If the lid closes over the buds, let it finish before the circles come back.
-    if (on) stage.classList.toggle("was-docked", !!budCharging);
+    stage.classList.toggle("is-searching", !!app.checkingProfile);
+    if (app.checkingProfile) homeBuds.prepare();
     stage.classList.toggle("no-left", on && b.left == null && b.right != null);
     stage.classList.toggle("no-right", on && b.right == null && b.left != null);
-    // Charging buds are sitting in the case, so that's where they are shown.
-    homeBuds.show(
-      on,
-      { left: b.left != null || b.right == null, right: b.right != null || b.left == null },
-      { left: !!b.charging_left, right: !!b.charging_right },
-    );
     homeBuds.setCaseLight(b.case != null && b.case <= LOW && !b.charging_case);
     homeBuds.setStatus(tone);
   }
@@ -727,6 +815,8 @@
   }
 
   function renderConnections() {
+    $("sw-dual").disabled = state.dualEnabled == null || !verified();
+    $("sw-dual").closest(".row").hidden = state.dualEnabled == null;
     setSwitch("sw-dual", state.dualEnabled);
     settleAsked();
     const signature = JSON.stringify([state.connected, state.devices, [...asked], knownOpen]);
@@ -800,7 +890,24 @@
     ["sw-low-alert", "lowAlert"],
     ["sw-away-alert", "awayAlert"],
   ];
-  const renderOptions = () => OPTIONS.forEach(([id, key]) => setSwitch(id, state[key]));
+  const batteryOptions = ["caseAlert", "readyAlert"];
+  for (const key of batteryOptions) $(key).onclick = async () => {
+    const session = state.profileSession;
+    const ok = await api()?.battery_option(session, key, !state[key]);
+    if (!ok && session === state.profileSession) app.showToast("Connect your earbuds and try again.");
+  };
+  const renderOptions = () => {
+    for (const key of batteryOptions) {
+      $(key + "-row").hidden = !state.vendor || state.standard || state.profileSession == null;
+      setSwitch(key, state[key]);
+    }
+    OPTIONS.forEach(([id, key]) => setSwitch(id, state[key]));
+    $("alert-level").value = (state.alertLevel || 20) + "%";
+    $("alert-level").hidden = !state.vendor || state.standard;
+  };
+  $("alert-level").onchange = async e => {
+    if (!await api()?.set_alert_level(state.profileSession, parseInt(e.target.value, 10))) renderOptions();
+  };
   OPTIONS.forEach(([id, key]) => {
     $(id).addEventListener("click", () => {
       state[key] = !state[key];
@@ -933,7 +1040,7 @@
   // Shared header and updates
 
   function renderTitle() {
-    swapWords($("topbar-title"), $(`page-${state.page}`).dataset.title || state.deviceName);
+    swapWords($("topbar-title"), $(`page-${state.page}`).dataset.title || app.offlineAir?.name || state.deviceName);
     const isHome = state.page === "home";
     $("topbar-status").hidden = !isHome;
     $("add-device").hidden = state.page !== "devices";
@@ -945,8 +1052,8 @@
 
   function renderConnectionHeader() {
     renderTitle();
-    $("topbar-status-text").textContent = state.standard ? "Android audio" : verified() ? "Connected" : state.connected ? "Read only · Check Settings" : "Not connected";
-    $("topbar-dot").classList.toggle("connected", state.connected);
+    $("topbar-status-text").textContent = app.checkingProfile ? "Connecting…" : state.standard ? "Android audio" : verified() ? "Connected" : state.connected ? "Read only · Check Settings" : "Not connected";
+    $("topbar-dot").classList.toggle("connected", state.connected && !app.checkingProfile);
     $("about-version").textContent = state.version;
   }
 
@@ -958,8 +1065,8 @@
       renderListening();
       api()?.refresh_listening();
     }
-    if (state.page === "about" || state.page === "color") api()?.refresh_details();
-    if (state.page === "color") renderColor();
+    if (state.page === "about") api()?.refresh_details();
+    if (state.page === "color" || app.offlineAir) renderColor();
     if (state.page === "devices") api()?.refresh_outputs();
     if (state.page === "noise_control" && state.hasAnc) {
       renderAncMode();
@@ -988,6 +1095,8 @@
   };
 
   function renderAll() {
+    updateHomeDevice();
+    updateProfileWait();
     renderListening();
     renderShare();
     renderLastSeen();
@@ -1009,6 +1118,8 @@
     app.renderDevices();
     renderWelcome();
     app.renderHardware();
+    app.renderAir7();
+    app.renderProfile();
   }
 
   setSegment("listen-segmented", "listen-thumb", (d) => d.days === "7");
