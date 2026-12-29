@@ -51,3 +51,9 @@ The follow-up screenshots show a successful Air 7 Pro battery read and alternati
 ### On the iQOO 15
 
 Keep the Air 7 Pro connected, open Earshot and play audio. Check whether the controls persist when audio stops and resumes. If the view switches back to Android audio, use **Settings → Bluetooth report → Copy** before restarting. If Earshot exits, reopen it and use **Settings → Earshot stopped unexpectedly → Copy**. Review reports before sharing. No physical phone or earbuds were available during development. The precise cause of the Android 17 Java exits and connection stability on this hardware remain unconfirmed.
+
+## Test6 intake before implementation
+
+The owner supplied the same test5 session twice. Count this as one observation. The socket opened in 134 ms and the hardware profile was verified 2.594 seconds later. Android reassigned the media port at 110.428 seconds and Earshot recognized the same Bluetooth address. No close or retry appears in that history. The report cannot confirm uninterrupted playback, individual control responses or installed firmware.
+
+Test5 keeps Bluetooth check results onscreen and copies only the event history. Include the current check results and available firmware versions in the copied report. Distinguish an unrun check from a timeout, keep Copy passive, and prevent results from a previous device appearing as current. Preserve the existing UI and transport behavior.
