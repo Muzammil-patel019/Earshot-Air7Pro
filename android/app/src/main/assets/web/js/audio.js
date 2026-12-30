@@ -77,7 +77,7 @@
     const reported = [["L",s.battery?.left],["R",s.battery?.right],["Case",s.battery?.case]].filter(([,pct])=>pct!=null);
     $("media-battery").textContent=s.readingBattery ? "Checking…" : (s.vendor && reported.length ? reported.map(([part,pct])=>part+" "+pct+"%").join(" · ") : s.standardBattery || "Requires Bluetooth Battery Service");
     $("model-label").textContent=pro ? "Air 7 Pro · RMA2407" : verified ? s.hardwareName : "Device profile";
-    if (basic) $("profile-detail").textContent=(s.vendor ? "Unrecognized device. " : "") + "Playback, media volume, EQ and hearing profile. Listening time is estimated while the app is open.";
+    if (basic) $("profile-detail").textContent=(s.vendor ? "Unrecognized device. " : "") + "Playback, media volume, EQ and hearing profile. Enable Stay connected for background playback estimates where Android allows.";
     $("vendor-link").hidden=!(pro || /realme/i.test(s.outputName||""));
     $("pro-slide").hidden=!pro;
     $("profile-check").closest(".row").hidden=!s.connected;

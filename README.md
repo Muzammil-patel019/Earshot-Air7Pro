@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test22** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**3.1.0-test23** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,6 +12,14 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## Test23 listening history
+
+Update directly over Test22 without clearing data. Stats shows wear time for the selected day and a separate total for the past 7 or 30 days. Tap a day or drag horizontally to inspect it. **Playback on this phone** counts sound only. Lifetime starts with saved local playback still available at upgrade. The monitored device’s playback starts in Test23. Earlier records have no pair ID. The graph still combines outputs. Identically named devices can share an estimate when Android hides addresses.
+
+With **Stay connected** on, Earshot can continue estimating playback while the earbud control link is down and an Android audio output is available. Android may limit background activity. The estimate uses phone media activity and the monitored device, which can differ from actual playback routing. Android-only time uses the existing noise control off category.
+
+Choose **Stats → Back up** to save a local listening file using Android's file picker. Keep this plain text file private. It includes wear intervals, playback, coded pair identifiers and battery usage aggregates. Settings, PC logs and battery chart readings are separate. **Restore** validates the file and asks before merging. For overlapping dates the higher playback time per mode wins and wear intervals are combined. This avoids counting a repeated backup twice. Missing data from before the earliest retained record cannot be reconstructed.
 
 ## Test22 navigation and device cards
 
@@ -128,11 +136,11 @@ See the [Android handout](HANDOUT.md) for the launch report and verification not
 | realme Buds Wireless 3 | `200005` | Basic ANC, transparency, sound presets, bass level, game and spatial modes |
 | OnePlus Buds 4 | `065414` | Noise levels, fit, multipoint, Original/Serenade/Bass, custom EQ, bass level and supported switches |
 | OPPO Enco Air3 Pro | `065C10` | Noise levels, game mode and multipoint |
-| Other Bluetooth media outputs | Android audio | Play/pause, previous/next, media volume, optional battery query, phone EQ, hearing profile and estimated foreground listening time |
+| Other Bluetooth media outputs | Android audio | Play/pause, previous/next, media volume, optional battery query, phone EQ, hearing profile and estimated listening time |
 
 Earshot uses Android's A2DP, LE Audio and hearing aid outputs. It also lists identifiable paired audio accessories using their Bluetooth class, advertised services and names. Devices with incomplete metadata may appear only once connected. Known watches and fitness bands are excluded. The app does not scan unpaired devices. Android handles pairing. A connected media output is required for controls.
 
-All five realme models in the referenced BudsLink OPO profiles have dedicated controls. Other realme audio models and other brands use Android audio where available. The stereo check also works on standard outputs. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Multiple readable services appear in service order without guessing the identity of each battery. If the address is hidden, Earshot requires a unique paired name or alias match. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. Listening history and the hearing profile are shared across outputs.
+All five realme models in the referenced BudsLink OPO profiles have dedicated controls. Other realme audio models and other brands use Android audio where available. The stereo check also works on standard outputs. A name alone never enables proprietary settings. Firmware responses determine which controls are available. A standard battery check requires a bonded device exposing the Bluetooth LE Battery Service to the phone. Multiple readable services appear in service order without guessing the identity of each battery. If the address is hidden, Earshot requires a unique paired name or alias match. Phone EQ depends on Android allowing the DynamicsProcessing audio effect. Playback, volume and phone EQ affect Android media output. The main listening graph and hearing profile are shared across outputs.
 
 ## Air 7 Pro
 

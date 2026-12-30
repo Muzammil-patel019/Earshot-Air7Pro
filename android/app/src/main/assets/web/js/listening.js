@@ -15,6 +15,7 @@
   let days = [];
 
   function duration(minutes) {
+    if (minutes > 0 && minutes < .5) return "<1m";
     const all = Math.round(minutes);
     if (all < 60) return `${all}m`;
     return `${Math.floor(all / 60)}h${all % 60 ? `\u2009${all % 60}m` : ""}`;
@@ -68,6 +69,16 @@
   function pick(i) {
     picked = Math.max(0, Math.min(range - 1, i));
     const day = days[picked];
+    const log = state.listening;
+    const pair = log.pairPlayback || {};
+    const playback = d => pair[new Date(d.time).toISOString().slice(0, 10)] || 0;
+    $("listen-range").textContent = range + " days";
+    $("played-life").textContent = log.lifetimeMinutes == null ? "—" : duration(log.lifetimeMinutes);
+    $("played-pair").hidden = !Object.keys(pair).length;
+    $("played-name").textContent = state.outputName || state.deviceName;
+    $("played-day").textContent = "Played " + whenOf(day, picked) + " · " + duration(playback(day));
+    $("played-range").textContent = "Last " + range + " days · " + duration(sum(days.map(playback)));
+    $("played-note").textContent = "Lifetime includes previously saved playback. Device estimates start with Test23 and follow the monitored output. Android-only playback counts under noise control off.";
     $("listen-time").textContent = duration(day.total);
     $("listen-day").textContent = `In your ears ${whenOf(day, picked)}`;
     $("listen-sound").textContent = duration(day.sound);
@@ -242,6 +253,8 @@
       : "Appears once you've used about 15% of a charge while listening.";
   }
 
+  $("backup-listening").onclick = () => api()?.backup_listening();
+  $("restore-listening").onclick = () => api()?.restore_listening();
   document.querySelectorAll("#listen-segmented .segmented-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       range = Number(btn.dataset.days);
@@ -270,10 +283,24 @@
     const r = $("listen-bars").getBoundingClientRect();
     pick(Math.floor(((e.clientX - r.left) / r.width) * range));
   };
-  chart.addEventListener("pointermove", pointed);
-  chart.addEventListener("pointerdown", pointed);
-  chart.addEventListener("pointerleave", (e) => {
-    if (e.pointerType === "mouse") pick(range - 1);
+  // A vertical scroll or a mouse passing over the graph must not select an empty day.
+  let start = null;
+  chart.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    start = { id:e.pointerId, x:e.clientX, y:e.clientY };
+    chart.setPointerCapture(e.pointerId);
+  });
+  chart.addEventListener("pointermove", e => {
+    if (start?.id !== e.pointerId) return;
+    const dx = Math.abs(e.clientX - start.x), dy = Math.abs(e.clientY - start.y);
+    if (dy > 8 && dy > dx) start = null;
+    else if (dx > 8) pointed(e);
+  });
+  chart.addEventListener("pointerup", e => {
+    if (start?.id === e.pointerId) { pointed(e); start = null; }
+  });
+  chart.addEventListener("lostpointercapture", e => {
+    if (start?.id === e.pointerId) start = null;
   });
   chart.addEventListener("keydown", (e) => {
     const next = { ArrowLeft: picked - 1, ArrowRight: picked + 1, Home: 0, End: range - 1 }[e.key];

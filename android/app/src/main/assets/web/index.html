@@ -238,7 +238,7 @@
                 <span id="listen-average" class="tray-val"></span>
               </div>
               <div class="tray-cell">
-                <span class="tray-label">Total</span>
+                <span class="tray-label" id="listen-range">7 days</span>
                 <span id="listen-total" class="tray-val"></span>
               </div>
               <div class="tray-cell">
@@ -246,6 +246,21 @@
                 <span id="listen-best" class="tray-val"></span>
               </div>
             </div>
+            <section class="panel" id="playback-summary">
+              <div class="profile-kicker">PLAYBACK ON THIS PHONE</div>
+              <div class="row"><span class="row-title">Lifetime</span><strong class="num" id="played-life"></strong></div>
+              <div id="played-pair" hidden>
+                <h2 class="row-title" id="played-name"></h2>
+                <div class="row-hint" id="played-day"></div>
+                <div class="row-hint" id="played-range"></div>
+              </div>
+              <p class="row-hint" id="played-note"></p>
+              <div class="device-shortcuts">
+                <button class="btn" id="backup-listening">Back up</button>
+                <button class="btn" id="restore-listening">Restore</button>
+              </div>
+              <p class="row-hint">Backups include local listening dates, wear times, device identifiers in coded form and battery usage. Keep the file private.</p>
+            </section>
             <section id="charge-history" class="panel rise" style="--i: 2" hidden>
               <div class="profile-kicker">LAST 24 HOURS</div>
               <h2 class="row-title" id="charge-name"></h2>

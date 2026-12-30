@@ -90,7 +90,7 @@ public class StatusService extends Service implements EarshotApp.Watcher {
     @Override
     public void onChanged() {
         if (!foreground || stopping) return;
-        if (app.isConnected()) {
+        if (app.isConnected() || app.backgroundAudio()) {
             ending = false;
             main.removeCallbacks(end);
         } else if (!ending) {

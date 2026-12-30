@@ -2727,3 +2727,8 @@ body.other-model #home-stage:after {content:"";height:100px;width:100px;border:1
 .monitor-chip span { max-width: 42vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .monitor-chip small { color: var(--signal-text); font-size: 12px; }
 .monitor-chip .device-art { width: 28px; height: 28px; padding: 4px; }
+
+#playback-summary .row { justify-content: space-between; padding-inline: 0; }
+#played-name { overflow-wrap: anywhere; margin-top: 8px; }
+#played-day, #played-range, #playback-summary p { margin-top: 8px; }
+#playback-summary .device-shortcuts { display: flex; }

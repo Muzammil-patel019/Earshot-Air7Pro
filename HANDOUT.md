@@ -1,5 +1,15 @@
 # Earshot Pro Android handout
 
+## Test23 build and verification
+
+Earshot-Pro-Test23.apk is version 3.1.0-test23, code 36. The package `io.github.muzammilpatel.air7pro.test7` and Test22 signing certificate match. SHA-256 is `0d0e9edad441e6f15d828c6aac25965e7899c3a6daeba57a6102e58cbff506a6`. Install over Test22 without clearing storage.
+
+The listening preference keeps its old rows. Added played and pair lines for lifetime and per-profile playback. Lifetime starts with retained phone playback. Device totals begin with Test23. Stats still distinguishes wear from sound and uses 7 and 30 day windows. Only intentional taps, horizontal drags and keyboard input select days. Back up and Restore use Android documents and validated, checksummed plain text. No settings or PC logs are exported. Never share real backups in Git.
+
+Saves after ten accumulated seconds of playback at the next sample, each changed minute of wear and on leaving the activity. Android-only sampling runs every five seconds on screen or fifteen seconds in the background with Stay connected enabled. Android may suspend sampling. Monitored output and Android media activity are estimates. Standard playback retains the prior OFF category. No new earbud commands.
+
+HistoryChecks covers legacy input, restarting the store, separate pairs, lifetime retention, duplicate imports and bad backups. Packaged UI tests reproduce 0 minutes on Monday and 2 for the week. Physical Android 17 validation remains pending. Compare Stats before and after installing, test Back up and Restore in a private folder, then compare totals after playback with the screen off and the earbud control link unavailable.
+
 ## Test23 intake before implementation
 
 Prioritize the Stats report. Keep the existing listening store and signer. Improve save frequency, distinguish selected day from week totals, track playback during control interruptions where Android permits, and add local per-pair playback, lifetime totals and user-directed backup and restore. Existing records have no earbud identity. Never retroactively assign them.

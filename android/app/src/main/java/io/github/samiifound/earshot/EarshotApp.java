@@ -110,16 +110,30 @@ public class EarshotApp extends Application implements Link.Listener {
     AudioOutputs outputs;
     private boolean standard() { return !connected && outputs != null && outputs.current() != null; }
     private long lastAudioTick;
+    private String playbackPair;
+
+    boolean backgroundAudio() {
+        return standard() && option("background");
+    }
+
+    private void scheduleAudio() {
+        main.removeCallbacks(countAudio);
+        lastAudioTick = SystemClock.elapsedRealtime();
+        if (!standard() || (!open && !backgroundAudio())) return;
+        if (open && option("background")) StatusService.start(this);
+        main.postDelayed(countAudio, open ? 5000 : 15000);
+    }
     private final Runnable countAudio = new Runnable() {
         @Override public void run() {
             long now = SystemClock.elapsedRealtime();
             long elapsed = now - lastAudioTick;
             lastAudioTick = now;
-            if (open && standard() && elapsed > 0 && elapsed < 15000 && isPlaying()) {
-                listening.add(elapsed / 1000f, "OFF", new Battery(), dateOf(new Date()));
-                changed();
+            if (standard() && (open || backgroundAudio()) && elapsed > 0 && elapsed < 45000 && isPlaying()) {
+                boolean savedNow = listening.add(elapsed / 1000f, "OFF", new Battery(), dateOf(new Date()), playbackPair);
+                if (savedNow && server != null) server.tellNews();
+                if (open) changed();
             }
-            if (open) main.postDelayed(this, 5000);
+            if (standard() && (open || backgroundAudio())) main.postDelayed(this, open ? 5000 : 15000);
         }
     };
     void checkChannel(boolean right, Done done) {
@@ -172,6 +186,8 @@ public class EarshotApp extends Application implements Link.Listener {
         String next = outputs.finishKey();
         if (java.util.Objects.equals(next, profile)) return;
         profile = next;
+        playbackPair = next == null ? null : java.util.UUID.nameUUIDFromBytes(
+                next.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
         profileSession++;
         earlyReport = null;
         readyArmed = false;
@@ -208,6 +224,7 @@ public class EarshotApp extends Application implements Link.Listener {
             link.route(outputs.current());
             if (connected) onLink(false);
             wornBeforeControlLoss = false;
+            scheduleAudio();
             // The link worker checks permissions and bonded devices off the launch thread.
             if (outputs.current() != null && (open || option("background"))) link.wake();
             if (outputs.current() == null) testingHearing = false;
@@ -343,7 +360,7 @@ public class EarshotApp extends Application implements Link.Listener {
             wasPlaying = playing;
             if (playing && passed < longest) {
                 String date = dateOf(new Date());
-                if (listening.add(passed / 1000f, mode, battery, date)) {
+                if (listening.add(passed / 1000f, mode, battery, date, playbackPair)) {
                     if (server != null) server.tellNews();
                     if (open) changed();
                 }
@@ -420,12 +437,11 @@ public class EarshotApp extends Application implements Link.Listener {
         if (open) {
             link.suspended = false;
             outputs.refresh();
-            lastAudioTick = SystemClock.elapsedRealtime();
-            main.postDelayed(countAudio, 5000);
-        } else if (standard()) {
-            listening.pause();
+        } else {
+            if (standard()) listening.pause();
             listening.save();
         }
+        scheduleAudio();
         if (open) {
             connect();
             updates.checkSometimes();
@@ -503,6 +519,7 @@ public class EarshotApp extends Application implements Link.Listener {
         if (connected == isConnected) { changed(); return; }
         diagnostics.stage(isConnected ? "control link connected" : "control link closed");
         connected = isConnected;
+        scheduleAudio();
         if (!connected) readyArmed = false;
         if (connected) {
             // Some buds send battery during discovery, before profile verification.
@@ -927,6 +944,7 @@ public class EarshotApp extends Application implements Link.Listener {
         if (name.equals("background")) {
             if (!on) StatusService.stop();
             else if (connected) StatusService.start(this);
+            scheduleAudio();
         }
         if (name.equals("reminder")) planReminder();
         changed();
@@ -1795,6 +1813,14 @@ public class EarshotApp extends Application implements Link.Listener {
         return lastSeen;
     }
 
+    String backupListening() { return listening.backup(); }
+
+    void restoreListening(ListeningLog backup) {
+        listening.merge(backup);
+        if (server != null) server.tellNews();
+        changed();
+    }
+
     /** Minutes, in the form listening.js reads. */
     private JSONObject listeningForPages() throws JSONException {
         JSONObject own = SyncData.log(listening);
@@ -1808,7 +1834,16 @@ public class EarshotApp extends Application implements Link.Listener {
             if (noise == null && off == null) continue;
             battery.put(month.getKey(), new JSONObject().put("noise", orNull(noise)).put("off", orNull(off)));
         }
+        JSONObject pair = new JSONObject();
+        if (playbackPair != null) {
+            Calendar day = Calendar.getInstance();
+            for (int i = 0; i < 30; i++, day.add(Calendar.DATE, -1)) {
+                String date = dateOf(day.getTime());
+                pair.put(date, listening.pairMinutes(date, playbackPair));
+            }
+        }
         return new JSONObject().put("today", dateOf(new Date()))
+                .put("lifetimeMinutes", listening.lifetimeMinutes()).put("pairPlayback", pair)
                 .put("days", Stats.days(logs)).put("devices", devices).put("battery", battery);
     }
 

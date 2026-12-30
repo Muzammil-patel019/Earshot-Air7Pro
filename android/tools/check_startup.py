@@ -168,6 +168,23 @@ def exercise(browser, apk, scenario):
             ].join(";")});
           BudsApp.navigateTo("listening");
         }""")
+        page.evaluate("""__budsUpdate({listening:{today:"2026-12-30",devices:[],battery:{},
+            days:{"2026-12-30":[0,0,2,2]},lifetimeMinutes:125,pairPlayback:{"2026-12-30":2}}})""")
+        assert page.locator("#listen-time").inner_text() == "2m"
+        page.locator("#listen-chart").hover()
+        assert page.locator("#listen-time").inner_text() == "2m"
+        page.locator("#listen-chart").press("ArrowLeft")
+        page.locator("#listen-chart").press("ArrowLeft")
+        assert page.locator("#listen-time").inner_text() == "0m"
+        assert page.locator("#listen-total").inner_text() == "2m"
+        assert "2h" in page.locator("#played-life").inner_text()
+        assert "7 days" in page.locator("#played-range").inner_text()
+        page.locator('#listen-segmented [data-days="30"]').click()
+        assert page.locator("#listen-range").inner_text() == "30 days"
+        assert page.locator("#listen-time").inner_text() == "2m"
+        for action in ("backup", "restore"):
+            page.locator("#" + action + "-listening").click(timeout=6000)
+            assert page.evaluate("lastCall") == action + "_listening"
         expect(page.locator("#charge-readout")).to_contain_text("Left 63%")
         assert page.locator("#charge-plot circle").count() == 8
         assert page.locator("#charge-plot g path:not(.charge-grid)").count() == 2
