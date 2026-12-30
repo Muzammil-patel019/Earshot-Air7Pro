@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test26 intake before implementation
+
+Prioritize the reported Home regression. Keep the hero and battery animation mounted while Android switches between the verified and media-only states. Move status and paired choices to My devices and transport to Sound. Create a new Blender sphere, keep reduced motion and preserve Test25 automation and backups.
+
 ## Test25 build and verification
 
 Earshot-Pro-Test25.apk is version 3.1.0-test25, code 38, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `99019466a50bd83c34046a83138b567b57b16a2fecd31162c684df58ca3f1e8d`. The certificate matches Test24. Install over it without clearing data.
