@@ -2745,3 +2745,30 @@ body.other-model #page-home .stage canvas.buds-3d, body.other-model #page-home .
 #ambient-panel:not([hidden]) + #translate-tools {border-top:1px solid var(--hair)}
 #translate-tools summary {padding:15px 0 4px;font-weight:550;cursor:pointer}
 #translate-text {width:100%;padding:12px;min-height:84px;background:var(--surface-1);border:1px solid var(--hair);color:var(--text);border-radius:14px;resize:vertical;margin-bottom:12px;font:inherit;user-select:text;-webkit-user-select:text}
+
+/* Secondary tools expand in place. Keep the main listening and transport rows compact. */
+.beta { padding: 12px 0; border-top:1px solid var(--hair); }
+#portable { padding:16px 18px; }
+.beta summary { cursor:pointer; font-weight:550; line-height:28px; }
+.beta p, #beta-battery p { margin:10px 0; line-height:1.5; }
+.beta-line { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:12px 0; font-size:14px; }
+.beta-line :is(select,input:not([type="checkbox"])) {
+  min-width:0; max-width:64%; border:1px solid var(--hair); border-radius:14px;
+  background:var(--surface-1); color:var(--text); font:inherit; padding:8px; min-height:44px;
+  color-scheme:dark; -webkit-user-select:text; user-select:text;
+}
+.beta-line label {min-width:0}
+.beta-line input[type="time"] {width:100%;max-width:100%}
+:root[data-theme="light"] .beta-line :is(select,input) {color-scheme:light}
+#sound-tools #lang-swap {width:44px; flex:none; font-size:20px}
+#sound-tools #lang-get {margin-bottom:12px}
+#lang-result {white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#mix-background {width:22px;height:22px;accent-color:var(--signal)}
+#mix-slider {width:100%;accent-color:var(--signal);height:36px}
+#mix-value {float:right;color:var(--signal-text)}
+#daily .device-shortcuts, #portable .device-shortcuts {display:flex;gap:8px}
+#beta-readings span {color:var(--signal-text);text-align:right}
+@media(prefers-reduced-motion:no-preference) {
+  .beta[open] > :not(summary), #translate-tools[open] > :not(summary) {animation:tool-in .2s ease-out}
+}
+@keyframes tool-in {from{opacity:0;transform:translateY(5px)}}

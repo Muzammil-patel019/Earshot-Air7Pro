@@ -11,7 +11,7 @@ final class AmbientNoise {
     private double low, mid, slow;
 
     AmbientNoise(int scene) {
-        if (scene < 1 || scene > 3) throw new IllegalArgumentException();
+        if (scene < 1 || scene > 5) throw new IllegalArgumentException();
         this.scene = scene;
     }
 
@@ -27,6 +27,8 @@ final class AmbientNoise {
             switch (scene) {
                 case 1: sound = (mid - low + .22 * white) * 1250; break; // rain
                 case 2: sound = (low + .19 * mid) * tide * 3100; break; // surf
+                case 4: sound = (mid - slow) * (0.75 + .2 * Math.sin(t * .37)) * 1300; break; // waterfall
+                case 5: sound = (slow + low * .45) * (.68 + .28 * Math.sin(t*.49)) * 3450; break; // wind
                 default: sound = (slow + .25 * low) * 3850; // deep noise
             }
             double fade = Math.min(1, frames++ / (RATE * .65));

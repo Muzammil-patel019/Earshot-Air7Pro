@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- Sync with a PC in the same Wi-Fi network, and looking for a new version -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -59,6 +60,7 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
         </activity>
+        <service android:name=".MindFlowService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".StatusService"

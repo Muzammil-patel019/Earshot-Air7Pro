@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("tools", "automation", "dock", "dashboard", "history", "return", "handoff", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
+SCENARIOS = ("beta", "tools", "automation", "dock", "dashboard", "history", "return", "handoff", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
 
 
 def exercise(browser, apk, scenario):
@@ -296,6 +296,44 @@ def exercise(browser, apk, scenario):
         page.evaluate('__budsUpdate({mediaVolume:7})')
         page.locator("#home-action").wait_for(state="visible", timeout=15000)
         assert page.locator("#topbar-status-text").inner_text() == "Android audio"
+    if scenario == "beta":
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""__budsUpdate({connected:true,standard:true,outputId:4,profileSession:41,
+           missing:null,outputName:'Bluetooth',ambientScene:0,phoneTrim:Array(10).fill(1),earStrength:[100,100],
+           sleepSeconds:0,dailyProfiles:[null,null,null],connectionCard:false});
+           BudsApp.navigateTo('noise_control')""")
+        page.locator("#ambient-choice").select_option("4")
+        page.locator("#mix-layer").select_option("5")
+        page.locator("#mix-background").check()
+        page.locator("#ambient-play").click()
+        assert page.evaluate("[lastCall,lastArgs]") == ["ambient",[41,4,True,5,35]]
+        page.locator("#translate-tools summary").click()
+        page.locator("#lang-get").click()
+        assert page.evaluate("[lastCall,lastArgs]") == ["offline_translation",["en","hi","",True]]
+        page.evaluate("receiveTranslation('Ready')")
+        page.locator("#translate-text").fill("hello")
+        page.locator("#lang-run").click()
+        assert page.evaluate("lastArgs") == ["en","hi","hello",False]
+        page.evaluate("receiveTranslation('नमस्ते')")
+        assert page.locator("#lang-result").text_content()=="नमस्ते"
+        page.locator("#daily summary").click()
+        page.locator("#daily-name").fill("Overnight")
+        page.locator("#daily-start").fill("22:00")
+        page.locator("#daily-end").fill("06:00")
+        page.locator("#daily-anc").select_option("OFF")
+        page.locator("#daily-save").click()
+        assert page.evaluate("lastCall")=="daily"
+        assert page.evaluate("JSON.parse(lastArgs[2])")==dict(name="Overnight",start=1320,end=360,trim=[1]*10,noise="OFF")
+        page.evaluate("""__budsUpdate({standard:false,vendor:true,battery:{left:32,right:66,charging_left:true},
+             dischargeRate:[0,9],chargeMinutes:[18,null,null],runtimeTrend:[null,-6]});
+             BudsApp.navigateTo('listening')""")
+        assert "18 min" in page.locator("#beta-readings").text_content()
+        assert "-6%" in page.locator("#beta-readings").text_content()
+        page.evaluate("BudsApp.navigateTo('app_settings')")
+        page.locator("#portable summary").click()
+        page.locator("#save-all").click()
+        assert page.evaluate("lastCall")=="save_all"
+        page.evaluate("BudsApp.navigateTo('home')")
     if scenario == "tools":
         page.emulate_media(reduced_motion="reduce")
         page.evaluate("""__budsUpdate({connected:false,missing:'pairing',waveMotion:false});

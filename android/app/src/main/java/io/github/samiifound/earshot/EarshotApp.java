@@ -143,22 +143,38 @@ public class EarshotApp extends Application implements Link.Listener {
     };
     private AmbientPlayer ambient;
     private boolean ambientError;
+    private boolean ambientBackground;
+    boolean ambientActive() { return ambient != null; }
+    void pauseAmbient() { if (!ambientBackground) stopAmbient(); }
+    boolean mix(int layer, int percent) {
+        if (ambient == null || layer<0 || layer>5 || percent<0 || percent>100) return false;
+        ambient.mix(layer, percent);
+        return true;
+    }
 
     void stopAmbient() {
         if (ambient != null) ambient.cancel();
     }
 
-    boolean ambient(int route, int scene) {
+    boolean ambient(int route, int scene) { return ambient(route,scene,false,0,0); }
+
+    boolean ambient(int route, int scene, boolean background, int layer, int percent) {
         if (scene == 0) { stopAmbient(); return true; }
         AudioManager audio = getSystemService(AudioManager.class);
         AudioDeviceInfo target = outputs.current();
-        if (scene < 1 || scene > 3 || route != profileSession || target == null || !open
+        if (scene < 1 || scene > 5 || route != profileSession || target == null || !open
                 || ambient != null || channelCheck != null || testingHearing || fitRunning || ringing
                 || audio.getMode() != AudioManager.MODE_NORMAL || audio.isMusicActive()
                 || audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) return false;
         AmbientPlayer player = new AmbientPlayer(scene, target, audio);
         ambient = player;
         ambientError = false;
+        ambientBackground = background;
+        mix(layer,percent);
+        if (background) {
+            try { startForegroundService(new Intent(this,MindFlowService.class)); }
+            catch (RuntimeException unavailable) { ambient=null; ambientBackground=false; return false; }
+        }
         new Thread(() -> {
             boolean ok = false;
             try { ok = player.play(); }
@@ -166,6 +182,8 @@ public class EarshotApp extends Application implements Link.Listener {
                 boolean failed = !ok;
                 main.post(() -> {
                     ambient = null;
+                    if (ambientBackground) stopService(new Intent(this,MindFlowService.class));
+                    ambientBackground = false;
                     ambientError = failed && open && route == profileSession;
                     changed();
                 });
@@ -225,6 +243,8 @@ public class EarshotApp extends Application implements Link.Listener {
         String next = outputs.finishKey();
         if (java.util.Objects.equals(next, profile)) return;
         profile = next;
+        timeLeft.reset();
+        loadSchedules();
         playbackPair = next == null ? null : java.util.UUID.nameUUIDFromBytes(
                 next.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
         profileSession++;
@@ -344,11 +364,86 @@ public class EarshotApp extends Application implements Link.Listener {
         });
     }
 
+    private final DailyProfile[] schedules = new DailyProfile[3];
+    private DailyProfile scheduled;
+    private String previousNoise, ownedNoise;
+    private boolean noiseReported, schedulePending, scheduleOverride, scheduleFailed;
+    private int noiseEpoch;
+
+    private void resetScheduleNoise() {
+        previousNoise = ownedNoise = null;
+        schedulePending = scheduleOverride = scheduleFailed = false;
+        noiseEpoch++;
+    }
+
+    private void loadSchedules() {
+        scheduled = null;
+        resetScheduleNoise();
+        for (int i=0;i<schedules.length;i++) {
+            schedules[i] = null;
+            String text=saved.getString(pref("daily_"+i),"");
+            if (!text.isEmpty()) try { schedules[i]=new DailyProfile(text); }
+            catch (JSONException invalid) { /* Ignore only this slot. */ }
+        }
+    }
+
+    boolean schedule(int route, int slot, String json) {
+        if (profile==null || route!=profileSession || slot<0 || slot>=3 || json.length()>2048) return false;
+        try { schedules[slot]=json.isEmpty()?null:new DailyProfile(json); }
+        catch (JSONException invalid) { return false; }
+        saved.edit().putString(pref("daily_"+slot),json).apply();
+        evaluateAutomation();
+        changed();
+        return true;
+    }
+
+    private void evaluateSchedule(boolean enabled) {
+        java.util.Calendar now=java.util.Calendar.getInstance();
+        int minute=60*now.get(java.util.Calendar.HOUR_OF_DAY)+now.get(java.util.Calendar.MINUTE);
+        DailyProfile active=null;
+        if (enabled) for (DailyProfile rule:schedules)
+            if (rule!=null && rule.includes(minute)) { active=rule; break; }
+        if (scheduled!=active) {
+            scheduled=active;
+            scheduleOverride=scheduleFailed=false;
+            applyEqualizer();
+            changed();
+        }
+        if (schedulePending || scheduleOverride || scheduleFailed || !noiseReported || !noiseReady()
+                || link.discovering() || fitRunning || testingHearing || checkingLink || ringing) return;
+        if (ownedNoise!=null && !mode.equals(ownedNoise)) {
+            // A hardware or companion-app change also takes precedence.
+            previousNoise=ownedNoise=null;
+            scheduleOverride=true;
+            changed();
+            return;
+        }
+        boolean restore=active==null || active.noise.isEmpty();
+        String target=restore?previousNoise:active.noise;
+        if (target==null) return;
+        if (mode.equals(target)) {
+            if (restore) previousNoise=ownedNoise=null;
+            return;
+        }
+        if (previousNoise==null) previousNoise=mode;
+        int token=++noiseEpoch;
+        schedulePending=true;
+        writeNoise(target,true,ok -> {
+            if (token!=noiseEpoch) return;
+            schedulePending=false;
+            scheduleFailed=!ok;
+            if (ok && !restore) ownedNoise=mode;
+            else previousNoise=ownedNoise=null;
+            changed();
+        });
+    }
+
     private void evaluateAutomation() {
         main.removeCallbacks(automate);
         if (outputs == null || outputs.current() == null || profile == null) return;
         long now = SystemClock.elapsedRealtime();
         boolean enabled = open || option("background");
+        evaluateSchedule(enabled);
         boolean sounds = enabled && rule("auto_sound"), games = enabled && rule("auto_game");
         int interval = enabled ? breakMinutes() : 0;
         boolean armed = session.armed();
@@ -377,7 +472,7 @@ public class EarshotApp extends Application implements Link.Listener {
         matchGame(games && kind.equals("Gaming"));
         if (refresh) changed();
         if (!option("background") && !session.armed()) StatusService.stop();
-        if (sounds || games || interval > 0 || session.armed() || (gameOwned && !gameFailed && noiseReady())) {
+        if ((enabled && (schedules[0]!=null || schedules[1]!=null || schedules[2]!=null)) || scheduled!=null || previousNoise!=null || sounds || games || interval > 0 || session.armed() || (gameOwned && !gameFailed && noiseReady())) {
             long delay = sounds || games ? 3500 : 10000;
             if (session.armed()) delay = Math.min(delay, session.remaining(now) <= 31000 ? 1000 : session.remaining(now)-30000);
             main.postDelayed(automate, Math.max(100, delay));
@@ -456,12 +551,12 @@ public class EarshotApp extends Application implements Link.Listener {
         timeLeft = new TimeLeft(new TimeLeft.Store() {
             @Override
             public float load(String key, float fallback) {
-                return saved.getFloat("drain_" + key, fallback);
+                return saved.getFloat(pref("drain_" + key), fallback);
             }
 
             @Override
             public void save(String key, float value) {
-                saved.edit().putFloat("drain_" + key, value).apply();
+                saved.edit().putFloat(pref("drain_" + key), value).apply();
             }
         });
 
@@ -616,7 +711,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     void setOpen(boolean isOpen) {
         open = isOpen;
-        if (!open) stopAmbient();
+        if (!open) pauseAmbient();
         if (!open && channelCheck != null) channelCheck.cancel();
         main.removeCallbacks(countAudio);
         if (open) {
@@ -703,6 +798,7 @@ public class EarshotApp extends Application implements Link.Listener {
     @Override
     public void onLink(boolean isConnected) {
         if (!isConnected) earlyReport = null;
+        if (!isConnected) { timeLeft.reset(); noiseReported=false; resetScheduleNoise(); }
         if (connected == isConnected) { changed(); return; }
         diagnostics.stage(isConnected ? "control link connected" : "control link closed");
         connected = isConnected;
@@ -824,6 +920,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     private void setMode(String next) {
         mode = next;
+        noiseReported = true;
         if (!mode.startsWith("ANC_")) return;
         lastCancelling = mode;
         saved.edit().putString(pref("last_cancelling"), mode).apply();
@@ -902,6 +999,14 @@ public class EarshotApp extends Application implements Link.Listener {
     }
 
     void setNoise(final String requested, final Done done) {
+        if (scheduled!=null || previousNoise!=null) {
+            resetScheduleNoise();
+            scheduleOverride=true;
+        }
+        writeNoise(requested,false,done);
+    }
+
+    private void writeNoise(final String requested, boolean automatic, final Done done) {
         final String next = link.protocol.model==Models.WIRELESS3 && requested.startsWith("ANC_")
                 ? "ANC_MAX" : requested;
         link.submit(new Link.Job() {
@@ -916,7 +1021,7 @@ public class EarshotApp extends Application implements Link.Listener {
             void done(boolean ok) {
                 if (ok) {
                     setMode(next);
-                    saved.edit().putString(link.devicePref("preferred_noise"), next).apply();
+                    if (!automatic) saved.edit().putString(link.devicePref("preferred_noise"), next).apply();
                 }
                 if (done != null) done.done(ok);
                 changed();
@@ -1327,7 +1432,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private void applyEqualizer() {
         boolean plain = testingHearing || isEqOnBuds();
         float[] values = plain ? new float[Equalizer.POINTS_HZ.length] : curve("eq_gains");
-        float[] trim = ListeningSession.preset(automaticTone);
+        float[] trim = scheduled==null ? ListeningSession.preset(automaticTone) : scheduled.trim;
         if (trim == null && saved.getBoolean(pref("trim_on"), false)) trim = phoneTrim();
         equalizerStatus = equalizer.apply(values, testingHearing ? null : trim,
                 testingHearing ? null : hearingGains(), connected || standard(),
@@ -2052,6 +2157,21 @@ public class EarshotApp extends Application implements Link.Listener {
         return lastSeen;
     }
 
+    void importPortable(PortableBackup file) throws JSONException {
+        SharedPreferences.Editor edit=saved.edit();
+        file.apply(edit);
+        edit.apply();
+        timeLeft.reset();
+        history=profile==null?null:new BatteryHistory(saved.getString(pref("battery_history"),""),System.currentTimeMillis());
+        lastCancelling=saved.getString(pref("last_cancelling"),"ANC_MAX");
+        loadSchedules();
+        restoreListening(file.history);
+        planReminder();
+        evaluateAutomation();
+        applyEqualizer();
+        changed();
+    }
+
     String backupListening() { return listening.backup(); }
 
     void restoreListening(ListeningLog backup) {
@@ -2149,6 +2269,9 @@ public class EarshotApp extends Application implements Link.Listener {
                     .put("charging_right", battery.chargingRight)
                     .put("charging_case", battery.chargingBox));
             Integer[] minutes = minutesLeft();
+            state.put("chargeMinutes", new JSONArray(Arrays.asList(timeLeft.charge)));
+            state.put("runtimeTrend", new JSONArray(Arrays.asList(timeLeft.change)));
+            state.put("dischargeRate", new JSONArray(Arrays.asList(timeLeft.rates[0],timeLeft.rates[1])));
             state.put("batteryEstimate", new JSONObject()
                     .put("left", orNull(minutes[0])).put("right", orNull(minutes[1])));
             state.put("gestures", new JSONObject(gestures));
@@ -2200,6 +2323,13 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("eqGains", gains == null ? new JSONArray("[0,0,0,0,0,0]") : gains);
             state.put("eqCustomGains", orNull(gains("eq_custom")));
             state.put("eqStatus", equalizerStatus);
+            JSONArray profiles=new JSONArray();
+            for (DailyProfile item:schedules) profiles.put(item==null?JSONObject.NULL:new JSONObject(item.value));
+            state.put("dailyProfiles",profiles);
+            state.put("activeDaily",scheduled==null?"":scheduled.name);
+            state.put("dailyNoise",scheduleFailed?"Couldn’t verify ANC":scheduleOverride?"Manual ANC override":
+                    ownedNoise!=null?"Noise mode applied":scheduled!=null && !scheduled.noise.isEmpty()?"Waiting for controls":"");
+            state.put("retrySeconds",link.retrySeconds());
             state.put("ambientScene", ambient == null ? 0 : ambient.scene);
             state.put("ambientError", ambientError);
             state.put("sleepSeconds", (session.remaining(SystemClock.elapsedRealtime()) + 999) / 1000);

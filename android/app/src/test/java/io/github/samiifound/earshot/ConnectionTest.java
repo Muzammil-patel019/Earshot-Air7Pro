@@ -61,7 +61,7 @@ public class ConnectionTest {
         app.setOption("waveMotion", false);
         assertFalse(app.snapshot().optBoolean("waveMotion"));
         assertFalse(app.ambient(-1, 1));
-        assertFalse(app.ambient(0, 4));
+        assertFalse(app.ambient(0, 6));
         assertTrue(app.ambient(0, 0));
         assertTrue(app.widgetStatus().contains("Disconnected"));
     }

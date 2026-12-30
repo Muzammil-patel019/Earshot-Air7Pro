@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test27** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**4.0.0-beta1** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,6 +12,21 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## 4.0 Beta 1
+
+Install over Test27. The application ID and signing certificate are unchanged. This beta includes the ML Kit native runtime for four CPU architectures. Language models download separately.
+
+### Getting started
+
+1. In **Sound → Listening tools → MindFlow**, choose Rain, Surf, Deep noise, Waterfall or Wind. Blend a second layer using the slider. Start at low volume. For screen-off playback turn on Background playback before pressing Play. Use Stop in the media notification or the sleep timer. Route or focus loss, removing the task or terminating the process stops the session.
+2. Expand **Translate** in Sound, choose two languages and tap **Download languages** while on Wi-Fi. Then enter a phrase and tap **Translate offline**. The translation is performed on device by Google ML Kit. The separate external option sends text to another app when selected. Conversation mode requires a compatible external app. Models are managed by ML Kit and can require downloading again.
+3. Under **Sound → Automation → Daily profiles**, set up to three windows for the selected output. Choose a preset or capture the current ten phone EQ bands. Select an optional noise mode. Time is local, windows repeat daily, overnight windows are supported and the first matching slot wins. A schedule takes precedence over automatic phone EQ. Android can block effects.
+4. Enable **Stay connected** for scheduled operation away from the app. Earshot evaluates schedules while running, not as exact wake-up alarms. A verified control connection and a reported mode are required for ANC. Earshot attempts to restore the previous mode while still connected. Manual changes override automatic ANC for the window. After a disconnect or forced stop, check the hardware setting.
+5. **Stats → Battery insights** shows separate drain rates for the left and right buds, grouped by noise control on or off. Each sample requires at least a ten-point fall and 15 minutes of observation. Until then remaining time uses rated figures. Charging estimates need at least a five-point rise over two minutes on a charging component. Closing the case often stops reporting. The estimate assumes constant charge speed and can be optimistic near full.
+6. After six qualified discharge samples, the runtime trend compares the smoothed rate with the first three observations for that ear and mode. Changes can reflect volume, codec, calls, temperature or aging. This is an indirect trend, not measured cell health.
+7. In **Settings → App → Portable backup**, export a private plain text file or restore one. It includes app preferences, per-output settings, EQ curves, hearing profile, schedules, charge charts, learned rates, device identifiers and local listening history. Restore checks format and checksum, asks for confirmation and merges listening history. Matching settings and charts are replaced. Keep files private and use only your own exports. System permissions, live hardware state, translation models, location records, sync credentials and file grants remain separate. Automatic backups in Stats still cover listening history.
+8. The translucent widget dials open Stats (left), My devices (right) and Sound (case). Verified ANC shortcuts remain available. If discovery fails twice after the same command, the next attempt adds a settling delay before that query. The diagnostic report records the interruption without assuming the command caused it. The retry limit remains in place.
 
 ## Test27 motion, listening tools and connection recovery
 

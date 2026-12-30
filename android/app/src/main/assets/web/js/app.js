@@ -1145,6 +1145,7 @@
     renderConnections();
     renderDetails();
     app.renderAudio();
+    app.renderBeta();
     app.renderDevices();
     renderWelcome();
     app.renderHardware();

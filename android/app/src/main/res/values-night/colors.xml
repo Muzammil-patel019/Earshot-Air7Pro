@@ -9,4 +9,6 @@
     <color name="widget_thumb">#F5F5F3</color>
     <color name="widget_thumb_text">#111111</color>
     <color name="widget_low">#FF3B4E</color>
+    <color name="glass_start">#F21A3832</color><color name="glass_end">#EC101615</color>
+    <color name="glass_edge">#30D0FFF1</color><color name="glass_tile">#74172220</color>
 </resources>

@@ -115,7 +115,8 @@ final class Link {
         drop();
         if (resume) note("same route restored, retaining retry budget");
         else if (interruptedRoute == null) {
-            attempts = shortDrops = 0;
+            attempts = shortDrops = repeatedQuery = 0;
+            interruptedQuery = slowQuery = -1;
             retryAt = 0;
             paused = false;
         }
@@ -123,6 +124,13 @@ final class Link {
     String devicePref(String key) { return key + "_" + (address==null ? "none" : address); }
     private volatile String address;
     private int attempts;
+    private int interruptedQuery = -1;
+    private int repeatedQuery;
+    private volatile int slowQuery = -1;
+    synchronized int retrySeconds() {
+        if (connected || paused || suspended || output == null || retryAt == 0) return 0;
+        return (int)Math.max(0, (retryAt-System.nanoTime()+999999999L)/1000000000L);
+    }
     private volatile int shortDrops;
     private volatile boolean paused, quiet, discovering;
     private int received;
@@ -386,6 +394,11 @@ final class Link {
         else if (recovering()) pause(250);
         if (origin == null || origin != socket) return;
         int command = (frame[4] & 255) | ((frame[5] & 255) << 8);
+        if (discovering && command == slowQuery) {
+            note("extra settling time before 0x" + Integer.toHexString(command));
+            for (int i=0; i<12 && origin == socket; i++) pause(100);
+            if (origin != socket) return;
+        }
         ask(frame, command | 0x8000, 450);
     }
 
@@ -429,8 +442,19 @@ final class Link {
             note(reason + " after " + seconds + "s" + (quiet ? " during quiet recovery" : "")
                     + ", last command 0x" + Integer.toHexString(lastCommand) + ", received " + received
                     + (lastReply < 0 ? "" : ", last response 0x" + Integer.toHexString(lastReply)));
-            quiet = false;
             boolean stable = RecoveryPolicy.stable(completedAt, System.nanoTime());
+            if (stable) {
+                interruptedQuery = slowQuery = -1;
+                repeatedQuery = 0;
+            } else if (failure && verified() && discovering && !quiet && lastCommand >= 0) {
+                repeatedQuery = interruptedQuery == lastCommand ? repeatedQuery+1 : 1;
+                interruptedQuery = lastCommand;
+                if (repeatedQuery >= 2) {
+                    slowQuery = lastCommand;
+                    note("repeated discovery interruption after 0x" + Integer.toHexString(lastCommand));
+                }
+            }
+            quiet = false;
             shortDrops = RecoveryPolicy.dropsAfterClose(shortDrops, stable, failure, verified());
             if (shortDrops >= 3 && !paused) {
                 paused = true;

@@ -1,5 +1,25 @@
 # Earshot Pro Android handout
 
+## 4.0 Beta 1 release
+
+Earshot-Pro-4.0-Beta1.apk is 4.0.0-beta1, version code 41, package `io.github.muzammilpatel.air7pro.test7`. Install over Test27 without clearing storage. The signing certificate matches Test27. APK SHA-256 is `baeb3cc5d42a532644609c8a3e6675194cf8fd4e72b781440285fd964a62cbf9`. Keystore material remains outside Git.
+
+This combined update supersedes the separate Test28–31 plan. Read the 4.0 section of README for controls, thresholds and restore behavior.
+
+- TimeLeft maintains three independent windows per monitored output. Fresh charge reports drive ETA. The runtime comparison is a usage proxy. No hardware capacity reading. BatteryHistory still retains 96 quarter-hour slots.
+- Link keeps the existing control verification, three-drop pause and manual Retry. Two interrupted discoveries after the same command add 1.2 seconds before that command. Check the Bluetooth report on the iQOO if interruptions persist. Coincidence with a command does not prove causation.
+- AmbientPlayer supports five generated sounds and a second layer. MindFlowService is a mediaPlayback foreground service with Stop. Explicit background opt-in is separate from Stay connected.
+- OfflineTranslation uses ML Kit Translate 17.0.3. Models are acquired explicitly over Wi-Fi. Phrase translation is local. External conversation mode still depends on an installed app. The four native ABIs account for most of the APK size.
+- DailyProfile stores three local time slots per monitored pair. Scheduled ANC needs a reported mode and verified profile. Restoration is best-effort. Use Stay connected to continue while backgrounded. A killed process cannot run schedules.
+- PortableBackup validates a versioned CRC and typed preferences before a confirmed import. Files contain identifiers and personal records. They are not encrypted. Do not commit backups. Existing automatic backups cover listening data only.
+- Both widget sizes have tinted translucent surfaces and dial shortcuts. The animation mesh is allocated on first draw and projection uses a lower frame budget.
+
+Verification included 17 Robolectric tests, 331 protocol checks, standalone battery, ambient, timer, recovery and upgrade checks, JavaScript motion and popup checks, and all 37 packaged WebView assets. Checked package identity, APK signing, alignment and 16 KB native library offsets.
+
+All 17 packaged UI scenarios passed across runs. Corrected an incomplete simulated hearing state and reran after Chromium navigation timeouts. The new beta scenario passed separately with screenshots and a simulated Android bridge. Tests do not exercise ML Kit model downloads or real audio hardware.
+
+Physical checks outstanding on vivo I2501 Android 17 with the Air 7 Pro include installing over Test27, retaining Stats, observing automatic recovery across LHDC changes, background output and Stop, language download and airplane-mode translation, scheduled ANC restoration, and launcher widget taps. Use low media volume during audio tests.
+
 ## 4.0 Beta 1 intake before implementation
 
 One update over Test27. Preserve its signing identity, data and controls. Combine independent battery estimates, Bluetooth recovery, background ambient mixing, offline translation models, scheduled profiles, portable settings and history backup, widgets and motion optimizations. Verify the combined APK and distinguish simulated checks from on-device tests.

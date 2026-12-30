@@ -8,12 +8,17 @@
   const {cos, sin, PI} = Math, tau = 2 * PI;
   const hash = n => (sin(n * 75.72) * 42342.671 % 1 + 1) % 1;
   const lines = 48, sections = 32, points = 6;
-  const strips = Array.from({length:lines * sections}, (_, index) => ({
+  let strips, ordered;
+  function prepare() {
+    if (strips) return;
+    strips = Array.from({length:lines * sections}, (_, index) => ({
     j:Math.floor(index / sections), coords:new Float32Array(2 * (points + 1))
   }));
-  const ordered = strips.slice();
+    ordered = strips.slice();
+  }
 
   function draw(t) {
+    prepare();
     const wave = !!state.waveMotion;
     ctx.setTransform(2,0,0,2,360,330);
     ctx.clearRect(-180,-165,360,330);
@@ -84,7 +89,7 @@
 
   let frame=0, last=0, elapsed=0;
   function tick(now) {
-    if (now-last>=39) {
+    if (now-last>=48) {
       elapsed+=Math.min(80,now-last);
       last=now;
       draw(tau*(elapsed%8000)/8000);
@@ -93,10 +98,14 @@
   }
   function sync() {
     cancelAnimationFrame(frame);
+    frame=0;
     if (document.hidden || state.page!=="home" || stage.matches(".is-on,.is-closing")) return;
-    last=performance.now();
-    draw(tau*(elapsed%8000)/8000);
-    if (!prefersReducedMotion()) frame=requestAnimationFrame(tick);
+    // Delay the first projection until the WebView has presented its launch frame.
+    frame=requestAnimationFrame(now=>{
+      last=now;
+      draw(tau*(elapsed%8000)/8000);
+      if (!prefersReducedMotion()) frame=requestAnimationFrame(tick);
+    });
   }
   new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:["class"]});
   document.addEventListener("buds:page",sync);

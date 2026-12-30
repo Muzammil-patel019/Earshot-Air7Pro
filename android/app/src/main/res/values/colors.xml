@@ -13,4 +13,6 @@
     <color name="widget_thumb_text">#FAFAF8</color>
     <color name="widget_low">#D92840</color>
     <color name="pro_launcher">#52CAA8</color>
+    <color name="glass_start">#F5E1FAF4</color><color name="glass_end">#F2FAFAFA</color>
+    <color name="glass_edge">#30114638</color><color name="glass_tile">#A6FFFFFF</color>
 </resources>

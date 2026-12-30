@@ -1,72 +1,75 @@
 package io.github.samiifound.earshot;
 
-/**
- * Estimates how long the earbuds will last from how fast they drain. It starts from the rated drain
- * and learns the real one, with and without noise cancelling.
- */
+/** One independent sample window per component. The store scopes data to the selected pair. */
 final class TimeLeft {
-    // Percent per hour, from realme's figures
     static final float RATED_NOISE_CONTROL = 100 / 6.5f;
     static final float RATED_OFF = 100 / 12f;
-    private static final float SLOWEST = 4;
-    private static final float FASTEST = 35;
-
     interface Store {
         float load(String key, float fallback);
-
         void save(String key, float value);
     }
-
     private final Store store;
-    private long since;
-    private float startLevel;
-    private String startKey;
-    private float learnedDrop;
+    final Integer[] charge = new Integer[3];
+    final Integer[] change = new Integer[2];
+    final float[] rates = new float[2];
+    private final String[] names = {"left","right","case"};
+    private final String[] keys = new String[3];
+    private final long[] start = new long[3];
+    private final int[] initial = new int[3], last = new int[3];
 
-    TimeLeft(Store store) {
-        this.store = store;
+    TimeLeft(Store store) { this.store = store; }
+
+    void reset() {
+        java.util.Arrays.fill(keys, null);
+        java.util.Arrays.fill(charge, null);
+        java.util.Arrays.fill(change, null);
+        java.util.Arrays.fill(rates, 0);
     }
 
-    private void reset() {
-        startKey = null;
-        learnedDrop = 0;
-    }
-
-    /** Minutes left for the left and right earbud, or null where that can't be known. */
-    Integer[] update(boolean connected, Battery battery, String mode, long now) {
-        Integer lowest = battery.lowest();
-        if (!connected || lowest == null || battery.chargingLeft || battery.chargingRight) {
-            reset();
-            return new Integer[] {null, null};
+    Integer[] update(boolean connected, Battery b, String mode, long now) {
+        Integer[] life = new Integer[2];
+        if (!connected) { reset(); return life; }
+        Integer[] levels = {b.left,b.right,b.box};
+        boolean[] charging = {b.chargingLeft,b.chargingRight,b.chargingBox};
+        for (int i=0; i<3; i++) {
+            charge[i] = null;
+            if (i<2) { change[i]=null; rates[i]=0; }
+            if (levels[i]==null || (i==2 && !charging[i])) { keys[i]=null; continue; }
+            int level = levels[i];
+            boolean up = charging[i];
+            String key = names[i] + (up ? "_charge" : "OFF".equals(mode) ? "_off" : "_noise_control");
+            if (!key.equals(keys[i]) || now<start[i] || (up ? level<last[i] : level>last[i])) {
+                keys[i]=key;
+                start[i]=now;
+                initial[i]=level;
+            }
+            last[i]=level;
+            int points = Math.abs(initial[i]-level);
+            float hours=(now-start[i])/3600000f;
+            float learned=store.load(key,0);
+            if (points >= (up?5:10) && hours >= (up?1f/30:.25f)) {
+                float sample=points/hours;
+                if (sample >= (up?8:4) && sample <= (up?400:35)) {
+                    learned=learned==0 ? sample : .7f*learned+.3f*sample;
+                    store.save(key,learned);
+                    float n=store.load(key+"_count",0);
+                    if (n<3) store.save(key+"_base",(store.load(key+"_base",0)*n+sample)/(n+1));
+                    store.save(key+"_count",n+1);
+                }
+                start[i]=now;
+                initial[i]=level;
+            }
+            if (up) {
+                if (level==100) charge[i]=0;
+                else if (learned>0) charge[i]=Math.max(1,Math.round((100-level)*60/learned));
+            } else {
+                rates[i]=learned;
+                float rate=learned>0 ? learned : ("OFF".equals(mode)?RATED_OFF:RATED_NOISE_CONTROL);
+                life[i]=Math.round(level*60/rate);
+                if (learned>0 && store.load(key+"_count",0)>=6)
+                    change[i]=Math.round(100*(store.load(key+"_base",learned)/learned-1));
+            }
         }
-        int sum = (battery.left == null ? 0 : battery.left) + (battery.right == null ? 0 : battery.right);
-        float level = battery.left == null || battery.right == null ? sum : sum / 2f;
-        float rate = level == 0 ? FASTEST : rate(mode.equals("OFF") ? "off" : "noise_control", level, now);
-        return new Integer[] {minutes(battery.left, rate), minutes(battery.right, rate)};
-    }
-
-    private static Integer minutes(Integer level, float rate) {
-        return level == null ? null : Math.max(1, Math.round(level / rate * 60));
-    }
-
-    private float rate(String key, float level, long now) {
-        float known = store.load(key, key.equals("off") ? RATED_OFF : RATED_NOISE_CONTROL);
-        if (!key.equals(startKey) || level > startLevel) {
-            reset();
-            since = now;
-            startLevel = level;
-            startKey = key;
-        }
-        float drop = startLevel - level;
-        float hours = (now - since) / 3600000f;
-        if (drop < 5 || hours < 0.25f) return known;
-
-        float measured = Math.max(SLOWEST, Math.min(FASTEST, drop / hours));
-        float rate = 0.65f * measured + 0.35f * known;
-        if (drop - learnedDrop >= 10) {
-            learnedDrop = drop;
-            store.save(key, 0.3f * measured + 0.7f * known);
-        }
-        return rate;
+        return life;
     }
 }

@@ -19,6 +19,7 @@ import java.util.Map;
 
 /** The home screen widget: the battery of each earbud and the case, and a slider for the noise mode. */
 public class BudsWidget extends AppWidgetProvider {
+    static final String STATS="earshot.OPEN_STATS", DEVICES="earshot.OPEN_DEVICES";
     static final String SOUND = "io.github.muzammilpatel.air7pro.SOUND";
     private static final String CHOOSE = "io.github.muzammilpatel.air7pro.CHOOSE_NOISE";
     private static final String MODE = "mode";
@@ -116,6 +117,9 @@ public class BudsWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         views.setOnClickPendingIntent(R.id.widget_status, sound);
         views.setOnClickPendingIntent(R.id.widget_case_label, sound);
+        views.setOnClickPendingIntent(R.id.widget_case_dial, sound);
+        shortcut(app,views,R.id.widget_left_dial,STATS,"Listening stats",28);
+        shortcut(app,views,R.id.widget_right_dial,DEVICES,"My devices",29);
         views.setContentDescription(R.id.widget_case_label, caseLabel(app) + " · Open Sound");
         String mode = controls ? app.mode() : "";
         setMode(app, views, 1, R.id.widget_cancelling, R.id.widget_cancelling_on,
@@ -131,6 +135,12 @@ public class BudsWidget extends AppWidgetProvider {
     }
 
     /** The case only reports while a bud is in it and the lid is open, so this says when it last did. */
+    private static void shortcut(EarshotApp app,RemoteViews views,int id,String action,String label,int code) {
+        views.setContentDescription(id,label);
+        views.setOnClickPendingIntent(id,PendingIntent.getActivity(app,code,
+                new Intent(app,MainActivity.class).setAction(action),PendingIntent.FLAG_IMMUTABLE));
+    }
+
     private static String caseLabel(EarshotApp app) {
         String name = app.getString(R.string.widget_case);
         boolean isOld = app.battery().box == null && app.caseLevel() != null;

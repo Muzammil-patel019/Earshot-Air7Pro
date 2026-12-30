@@ -73,19 +73,25 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     private static final int START_LIMIT_MS = 15000;
     private final Runnable load = () -> loadPage(false);
     private final Runnable timeout = () -> recover(page, "timeout");
+    private OfflineTranslation offline;
     private boolean pageReady;
-    private boolean pendingSound;
+    private String pendingTab;
+    private String widgetTab(Intent intent) {
+        if (BudsWidget.STATS.equals(intent.getAction())) return "listening";
+        if (BudsWidget.DEVICES.equals(intent.getAction())) return "devices";
+        return BudsWidget.SOUND.equals(intent.getAction()) ? "noise_control" : null;
+    }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        pendingSound = BudsWidget.SOUND.equals(intent.getAction());
-        showSound();
+        pendingTab = widgetTab(intent);
+        showWidgetTab();
     }
 
-    private void showSound() {
-        if (!pendingSound || !pageReady) return;
-        pendingSound = false;
-        run("BudsApp.navigateTo('noise_control')");
+    private void showWidgetTab() {
+        if (pendingTab==null || !pageReady) return;
+        run("BudsApp.navigateTo("+JSONObject.quote(pendingTab)+")");
+        pendingTab=null;
     }
     private EarshotApp.Done cameraAnswer;
     private final Map<String, String> sent = new HashMap<>();
@@ -96,7 +102,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         app = EarshotApp.of(this);
-        pendingSound = savedInstanceState == null && BudsWidget.SOUND.equals(getIntent().getAction());
+        pendingTab = savedInstanceState == null ? widgetTab(getIntent()) : null;
         setContentView(R.layout.launch);
         root = findViewById(R.id.root);
         startup = findViewById(R.id.startup);
@@ -189,7 +195,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     protected void onPause() {
         // Permission dialogs can pause the activity for as long as the user needs.
         resumed = false;
-        app.stopAmbient();
+        app.pauseAmbient();
         root.removeCallbacks(timeout);
         if (page != null) page.onPause();
         super.onPause();
@@ -204,6 +210,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
 
     @Override
     protected void onDestroy() {
+        if (offline != null) offline.close();
         root.removeCallbacks(load);
         discardPage();
         super.onDestroy();
@@ -380,7 +387,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                         root.removeCallbacks(timeout);
                         startup.setVisibility(View.GONE);
                         run("window.__enableModels()");
-                        showSound();
+                        showWidgetTab();
                     }
                 });
             });
@@ -484,7 +491,17 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                 done.done(app.readStandardBattery());
                 return;
             case "ambient":
-                done.done(resumed && app.ambient(arguments.getInt(0), arguments.getInt(1)));
+                done.done(resumed && app.ambient(arguments.getInt(0), arguments.getInt(1),
+                        arguments.optBoolean(2), arguments.optInt(3), arguments.optInt(4)));
+                return;
+            case "ambient_mix":
+                done.done(app.mix(arguments.getInt(0), arguments.getInt(1)));
+                return;
+            case "offline_translation":
+                if (offline == null) offline = new OfflineTranslation();
+                done.done(offline.start(arguments.getString(0), arguments.getString(1),
+                        arguments.getString(2), arguments.getBoolean(3),
+                        text -> run("window.receiveTranslation?.(" + JSONObject.quote(text) + ")")));
                 return;
             case "translate":
                 String phrase = arguments.getString(0).trim();
@@ -556,6 +573,14 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "recover_history":
                 app.backups.latest(this::confirmHistory);
                 break;
+            case "save_all":
+            case "read_all":
+                boolean saving=method.equals("save_all");
+                Intent file=new Intent(saving?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain");
+                if (saving) file.putExtra(Intent.EXTRA_TITLE,"Earshot-4-backup.txt");
+                startActivityForResult(file,saving?SAVE_ALL:READ_ALL);
+                break;
             case "backup_listening":
             case "restore_listening":
                 pickHistory(method.equals("backup_listening"));
@@ -611,6 +636,9 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "stop_hearing_test":
                 app.testHearing(false);
                 break;
+            case "daily":
+                done.done(app.schedule(arguments.getInt(0),arguments.getInt(1),arguments.getString(2)));
+                return;
             case "automation":
                 done.done(app.configureAutomation(arguments.getInt(0), arguments.getString(1), arguments.getInt(2)));
                 return;
@@ -780,7 +808,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                 });
     }
 
-    private static final int SAVE_HISTORY = 51, READ_HISTORY = 52, AUTO_HISTORY = 53;
+    private static final int SAVE_HISTORY = 51, READ_HISTORY = 52, AUTO_HISTORY = 53, SAVE_ALL=54, READ_ALL=55;
 
     private void pickHistory(boolean save) {
         Intent intent = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
@@ -799,7 +827,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if ((request != SAVE_HISTORY && request != READ_HISTORY && request != AUTO_HISTORY) || result != RESULT_OK || data == null) return;
+        if ((request != SAVE_HISTORY && request != READ_HISTORY && request != AUTO_HISTORY && request != SAVE_ALL && request != READ_ALL) || result != RESULT_OK || data == null) return;
         Uri uri = data.getData();
         if (uri == null || !"content".equals(uri.getScheme())) return;
         if (request == AUTO_HISTORY) {
@@ -810,29 +838,44 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             } catch (SecurityException e) { historyMessage("Choose a folder that allows ongoing access"); }
             return;
         }
-        String snapshot = request == SAVE_HISTORY ? app.backupListening() : null;
+        String snapshot = request == SAVE_HISTORY || request == SAVE_ALL ? app.backupListening() : null;
         new Thread(() -> {
             try {
                 if (snapshot != null) {
                     try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                        out.write(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        String payload=request==SAVE_ALL?PortableBackup.encode(
+                                getSharedPreferences("earshot",MODE_PRIVATE).getAll(),snapshot):snapshot;
+                        out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     }
-                    runOnUiThread(() -> historyMessage("Listening history saved"));
+                    runOnUiThread(() -> historyMessage(request==SAVE_ALL?"Portable backup saved":"Listening history saved"));
                     return;
                 }
                 java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
                 try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
                     byte[] buffer = new byte[8192];
                     for (int n; (n = in.read(buffer)) != -1;) {
-                        if (bytes.size() + n > 4 * 1024 * 1024) throw new IOException();
+                        if (bytes.size() + n > (request==READ_ALL?PortableBackup.LIMIT:4*1024*1024)) throw new IOException();
                         bytes.write(buffer, 0, n);
                     }
                 }
+                if (request==READ_ALL) {
+                    PortableBackup file=new PortableBackup(bytes.toString("UTF-8"));
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        new android.app.AlertDialog.Builder(this).setTitle("Restore Earshot settings?")
+                            .setMessage("This merges listening history and replaces saved settings, EQ, schedules and battery charts from the file. Only restore your own backup.")
+                            .setNegativeButton("Cancel",null).setPositiveButton("Restore",(dialog,which)->{
+                                try { app.importPortable(file); applyTheme(); historyMessage("Backup restored"); }
+                                catch (JSONException invalid) { historyMessage("Invalid settings"); }
+                            }).show();
+                    });
+                    return;
+                }
                 ListeningLog backup = ListeningLog.parseBackup(bytes.toString("UTF-8"));
                 runOnUiThread(() -> confirmHistory(backup));
-            } catch (IOException | RuntimeException error) {
+            } catch (IOException | RuntimeException | JSONException error) {
                 runOnUiThread(() -> historyMessage(snapshot == null
-                        ? "Cannot read this Earshot backup. History unchanged." : "Could not save history"));
+                        ? "Cannot read this Earshot backup. History unchanged." : "Could not save backup"));
             }
         }, "EarshotHistory").start();
     }

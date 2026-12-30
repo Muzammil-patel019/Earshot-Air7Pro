@@ -74,7 +74,9 @@
   }
   $("ambient-play").onclick = async () => {
     const scene = state.ambientScene ? 0 : Number($("ambient-choice").value);
-    if (!await api()?.ambient(state.profileSession, scene))
+    const options = scene && ($("mix-background").checked || Number($("mix-layer").value))
+      ? [$("mix-background").checked, Number($("mix-layer").value), Number($("mix-slider").value)] : [];
+    if (!await api()?.ambient(state.profileSession, scene, ...options))
       app.showToast("Pause other audio and check Bluetooth and media volume.");
   };
   $("translate-text").oninput = () => {
@@ -87,7 +89,7 @@
   app.renderAudio = () => {
     const playing = !!state.ambientScene;
     $("ambient-panel").hidden = !playing && (!state.connected || !(state.outputId >= 0));
-    $("ambient-choice").disabled = playing;
+    $("ambient-choice").disabled = $("mix-background").disabled = playing;
     if (playing) $("ambient-choice").value = String(state.ambientScene);
     $("ambient-play").textContent = playing ? "Stop sound" : "Play sound";
     $("ambient-status").textContent = playing ? "Playing on " + state.outputName :
