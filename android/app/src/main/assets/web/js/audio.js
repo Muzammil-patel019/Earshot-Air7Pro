@@ -94,7 +94,8 @@
     $("alerts-title").hidden=basic;
     $("alerts-title").nextElementSibling.hidden=basic;
     $("nc-strength-wrap").hidden=s.productId===0x200005;
-    $("media-panel").hidden=!basic || app.checkingProfile;
+    $("media-panel").hidden=!s.connected;
+    $("battery-read").closest(".row").hidden=!basic;
     $("output-title").textContent=s.outputName || "Connect your earbuds";
     $("output-note").textContent=basic ? "Android controls available. Advanced controls require a compatible firmware profile." :
       verified ? "Device controls available over Bluetooth" : "Use Android to pair or switch audio outputs";
@@ -110,10 +111,6 @@
     $("output-choice").value=String(s.outputId);
     $("media-volume").textContent="Media volume · "+(s.mediaVolume??0)+" / "+(s.mediaMax??0);
     $("media-progress").value=s.mediaMax ? s.mediaVolume*100/s.mediaMax : 0;
-    $("sound-output").textContent=s.outputName || "Connect a Bluetooth device";
-    $("sound-volume").textContent=$("media-volume").textContent;
-    $("sound-progress").value=$("media-progress").value;
-    document.querySelector("#phone-sound .media-volume").hidden=!(s.outputId >= 0);
     document.querySelector("#phone-sound [data-channel]").closest(".row").hidden=!(s.outputId >= 0);
     $("phone-sound").hidden=verified;
     $("sec-anc").hidden=$("device-effects").hidden=!verified;

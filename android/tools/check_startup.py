@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("automation", "dock", "dashboard", "history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
+SCENARIOS = ("automation", "dock", "dashboard", "history", "return", "handoff", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
 
 
 def exercise(browser, apk, scenario):
@@ -45,7 +45,7 @@ def exercise(browser, apk, scenario):
         # Keep the transient card available through slow software WebGL frames.
         page.add_init_script("""const schedule = window.setTimeout.bind(window);
             window.setTimeout = (fn, ms, ...args) => schedule(fn, ms === 3800 ? 90000 : ms, ...args);""")
-    page.goto(BASE + "index.html" + ("?flat" if scenario in ("flat", "return") else ""))
+    page.goto(BASE + "index.html" + ("?flat" if scenario in ("flat", "return", "handoff") else ""))
     page.evaluate("""scenario => {
         const audio = scenario === "standard";
         window.__applyTheme({mode:"Dark", override:"auto"});
@@ -65,15 +65,19 @@ def exercise(browser, apk, scenario):
         assert page.locator("#welcome-modal.open .welcome-stills").is_visible()
         page.locator("#welcome-skip").click()
     if scenario == "standard":
-        assert page.locator("#media-panel").is_visible()
-        assert page.locator(".audio-disc").is_visible()
+        assert page.locator("#media-panel").is_hidden()
+        page.locator("#home-action").click(timeout=4000)
+        assert page.locator("#page-noise_control #media-panel").is_visible()
+        assert page.locator("#media-panel [data-media]").count() == 5
+        page.evaluate("BudsApp.navigateTo('home')")
+        assert page.locator("#home-stage:not(.is-on) .orb").is_visible()
         page.emulate_media(reduced_motion="reduce")
         page.evaluate("""__budsUpdate({outputName:"realme Buds Air 5 Pro", vendor:false,
             standardBattery:"73%", battery:{left:91,right:64,case:90}})""")
-        assert page.locator("#media-panel #home-stage.is-on").is_visible()
-        assert page.locator("#setup-air").is_visible()
+        assert page.locator(".home-panel #home-stage.is-on").is_visible()
         assert page.locator("#connection-levels").inner_text() == "73%"
         page.locator("#connection-close").click()
+        page.locator("#device-picker").click()
         page.locator("#setup-air").click()
         assert page.locator("#color-name").inner_text() == "Pearl White"
         assert "realme Buds Air 5 Pro" in page.locator("#color-hint").inner_text()
@@ -97,14 +101,14 @@ def exercise(browser, apk, scenario):
         assert page.locator("#settings-color").text_content() == "Racing Green"
         page.evaluate('__budsUpdate({outputName:"realme Buds Air 5 Pro",budColor:"blue"})')
         assert page.locator("#settings-color").text_content() == "Sky Blue"
-        assert page.locator(".audio-disc").is_hidden()
+        assert page.locator("#home-stage:not(.is-on) .orb").is_hidden()
         assert page.locator("#home-lanes").is_hidden()
         assert page.locator("#media-battery").inner_text() == "73%"
         assert page.locator("#air7-open").is_hidden()
         page.evaluate("__budsUpdate({vendor:true,productId:12345})")
-        assert page.locator("#media-panel #home-lanes").is_visible()
+        assert page.locator(".home-panel #home-lanes").is_visible()
         page.evaluate('__budsUpdate({vendor:false,outputName:"iQOO TWS 1e",productId:null})')
-        assert page.locator(".audio-disc").is_visible()
+        assert page.locator("#home-stage:not(.is-on) .orb").is_visible()
         assert page.locator(".home-top #home-stage").count() == 1
         assert page.locator(".home-panel #home-lanes").count() == 1
     if scenario == "air7":
@@ -208,7 +212,7 @@ def exercise(browser, apk, scenario):
         page.evaluate("__budsUpdate({connected:false,vendor:false})")
         assert page.locator("#readyAlert-row").is_hidden()
         page.evaluate("BudsApp.navigateTo('home')")
-    if scenario == "return":
+    if scenario in ("return", "handoff"):
         page.evaluate("""__budsUpdate({connected:true,standard:false,missing:null,vendor:true,
           deviceName:"realme Buds Air8",outputName:"realme Buds Air8",profileSession:41,
           productId:0x066812,airControls:true,connectionCard:false,alertLevel:30,
@@ -216,6 +220,13 @@ def exercise(browser, apk, scenario):
         expect(page.locator("#lane-right")).not_to_have_class("lane awaiting-lift")
         page.wait_for_function("!document.querySelector('#lane-right').classList.contains('awaiting-lift')")
         page.wait_for_timeout(1250)
+        if scenario == "handoff":
+            page.evaluate("""__budsUpdate({standard:true,vendor:false,airControls:false,
+                outputName:"Owner’s realme Buds Air7 Pro",controlRecovery:true,
+                productId:null,battery:{}})""")
+            assert page.locator(".home-panel #home-lanes.pending").is_visible()
+            assert page.locator("#media-panel").is_hidden()
+            assert page.evaluate("BudsApp.state.battery") == {}
         page.evaluate("""__budsUpdate({connected:false,missing:"pairing",vendor:false,
             standard:false,profileSession:42,airControls:false,productId:null,battery:{}})""")
         expect(page.locator("#home-lanes")).to_have_class("lanes returning")
@@ -278,12 +289,12 @@ def exercise(browser, apk, scenario):
         assert page.locator("#media-panel").is_hidden()
         assert page.locator("#home-stage.is-searching").is_visible()
         page.wait_for_timeout(1200)
-        assert page.locator("#home-stage .orb").count() == 2
-        assert page.locator("#home-stage .orb-l").evaluate("el => getComputedStyle(el).animationName") == "orbit"
+        assert page.locator("#home-stage .orb").count() == 1
+        assert page.locator("#home-stage .orb").evaluate("el => getComputedStyle(el).animationName") == "orbit"
         assert page.locator("#home-lanes").is_hidden()
         assert page.locator("#home-avg-val").inner_text() == "Connecting…"
         page.evaluate('__budsUpdate({mediaVolume:7})')
-        page.locator("#media-panel").wait_for(state="visible", timeout=9000)
+        page.locator("#home-action").wait_for(state="visible", timeout=15000)
         assert page.locator("#topbar-status-text").inner_text() == "Android audio"
     if scenario == "automation":
         page.emulate_media(reduced_motion="reduce")
@@ -352,14 +363,16 @@ def exercise(browser, apk, scenario):
                      {id:9, name:"iQOO TWS 1e", kind:"buds", transport:"A2DP"}],
             pairedOutputs:[{key:7, name:"Speaker <b>office</b>", kind:"speaker"}]})""")
         assert page.locator(".nav-pill .nav-item:visible").count() == 4
+        assert page.locator("#monitor").is_hidden()
+        page.locator("#device-picker").click(timeout=5000)
         assert page.locator("#monitor-audio").inner_text() == "Audio connected"
         assert page.locator("#monitor-controls").inner_text() == "Retrying controls"
-        assert page.locator(".monitor-chip").count() == 2
+        assert page.locator(".device-card").count() == 2
         assert page.locator("#monitor").evaluate("el => el.getBoundingClientRect().right <= innerWidth")
-        assert page.locator(".monitor-chip b").count() == 0
-        page.locator(".monitor-chip").first.click(timeout=5000)
+        assert page.locator("#paired-cards b").count() == 0
+        page.locator("#device-cards .device-card:not(.selected) .device-heading").click(timeout=5000)
         assert page.evaluate("[lastCall,lastArgs]") == ["output_select", [9]]
-        page.locator(".monitor-chip").last.click(timeout=5000)
+        page.locator("#paired-cards button.row").click(timeout=5000)
         assert page.evaluate("[lastCall,lastArgs]") == ["connect_paired", [7]]
         page.evaluate("__budsUpdate({controlsPaused:true})")
         assert page.locator("#monitor-controls").inner_text() == "Controls paused"
@@ -370,6 +383,7 @@ def exercise(browser, apk, scenario):
         assert page.locator(".nav-pill .nav-item:visible").count() == 5
         assert page.locator(".device-level strong").all_text_contents() == ["0%", "78%"]
         assert page.locator(".device-track.low").count() == 1
+        page.evaluate("BudsApp.navigateTo('home')")
         for tab in ("device_controls", "equalizer", "home"):
             item = page.locator('.nav-pill [data-page="' + tab + '"]')
             item.click(timeout=5000)
@@ -381,9 +395,8 @@ def exercise(browser, apk, scenario):
             }""")
         page.evaluate("__budsUpdate({connected:false,vendor:false,hasAnc:false,outputId:-1,outputs:[],pairedOutputs:[]})")
         assert page.locator(".device-level").count() == 0
-        assert page.locator("#monitor-others").is_hidden()
+        page.locator("#device-picker").click(timeout=5000)
         assert page.locator("#monitor-audio").inner_text() == "Audio offline"
-        page.locator("#monitor-summary").click(timeout=5000)
         assert page.locator("#page-devices").is_visible()
         page.evaluate("BudsApp.navigateTo('home')")
     if scenario == "reconnect":
@@ -417,7 +430,8 @@ def exercise(browser, apk, scenario):
             if not verified:
                 page.evaluate("__budsUpdate({controlRecovery:true})")
                 assert page.locator("#topbar-status-text").inner_text() == "Android audio"
-                assert page.locator("#media-panel").is_visible()
+                assert page.locator("#media-panel").is_hidden()
+                page.locator("#device-picker").click(timeout=5000)
                 assert page.locator("#control-pause").is_visible()
                 assert page.locator("#resume-controls").is_hidden()
                 page.evaluate("__budsUpdate({controlsPaused:true})")

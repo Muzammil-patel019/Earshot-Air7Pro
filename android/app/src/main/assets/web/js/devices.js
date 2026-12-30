@@ -91,7 +91,7 @@
     }
   }
 
-  function dashboard(outputs, saved) {
+  function dashboard() {
     const active = state.connected && state.outputId >= 0;
     const audio = $("monitor-audio"), controls = $("monitor-controls");
     audio.textContent = active ? "Audio connected" : "Audio offline";
@@ -101,18 +101,6 @@
     controls.textContent = !active ? "Controls offline" : ready ? "Controls ready"
       : state.controlsPaused ? "Controls paused" : state.controlRecovery ? "Retrying controls"
       : app.checkingProfile ? "Checking controls" : "Media only";
-    $("monitor-count").textContent = (outputs.length + saved.length || "Add") + " ›";
-    $("monitor-count").setAttribute("aria-label", "My devices, " + (outputs.length + saved.length));
-    const strip = $("monitor-others");
-    const chip = (row, paired) => {
-      const b = action("monitor-chip", null, () => paired ? connectPair(row) : monitorOutput(row));
-      b.append(thumbnail(row.kind), node("span", "", row.name),
-        node("small", "", paired ? "Connect" : "Monitor"));
-      return b;
-    };
-    strip.replaceChildren(...outputs.filter(r => r.id !== state.outputId).map(r => chip(r, false)),
-      ...saved.map(r => chip(r, true)));
-    strip.hidden = !strip.childElementCount;
   }
 
   function connectedCard(row) {
@@ -140,12 +128,11 @@
     const controls = !$("nav-controls").hidden;
     shortcuts.append(
       action("btn", controls ? "Device controls" : "Media controls",
-        () => app.navigateTo(controls ? "device_controls" : "home")),
+        () => app.navigateTo(controls ? "device_controls" : "noise_control")),
       action("btn", "Equalizer", () => app.navigateTo("equalizer")));
     card.append(shortcuts);
-    if (app.isAir(state)) {
-      card.append(action("btn device-finish", state.budColor
-        ? "Profile · " + app.COLORS[app.colorOf(state)] : "Set up earbuds",
+    if (app.isAir(state) && state.budColor) {
+      card.append(action("btn device-finish", "Profile · " + app.COLORS[app.colorOf(state)],
         () => { app.navigateTo("color"); if (state.budColor) app.showProfile(); }));
     }
     return card;
@@ -164,7 +151,7 @@
       s.standard, s.vendor, s.controlRecovery, s.controlsPaused, app.checkingProfile, s.airControls, s.outputName, $("nav-controls").hidden, s.budColor]);
     // Keep the focused control in place during battery and ANC updates.
     if (signature !== previous) {
-      dashboard(outputs, saved);
+      dashboard();
       $("device-count").textContent = outputs.length + " connected" + (saved.length ? " · " + saved.length + " more paired" : "");
       $("device-cards").replaceChildren(...outputs.map(connectedCard));
       $("paired-cards").replaceChildren(...saved.map(pairedRow));

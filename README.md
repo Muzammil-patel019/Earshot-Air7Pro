@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test25** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**3.1.0-test26** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,6 +12,14 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## Test26 Home and connection states
+
+Install over Test25 without clearing data. **Home** keeps the battery display in place. If the control connection drops while Android audio stays connected, the meters dim and show the last reading. On a full disconnect, the right, left and case meters unwind in sequence before the new Racing Green sphere appears. Reduced motion skips the animation.
+
+- Open **My devices** beside Settings for connection details, retry, setup and paired devices.
+- Open **Sound** for playback, volume and the standard Bluetooth battery check. Android chooses the playback destination.
+- Rebuild the offline artwork with Blender 4.x using `blender -b -t 4 -P android/tools/render_orb.py`. The app animates the rendered image.
 
 ## Test25 automation
 
@@ -82,7 +90,7 @@ The separately signed Test18 APK uses application ID `io.github.muzammilpatel.ai
 - Under Settings, choose a first low-battery alert of 20%, 30% or 40% for the pair. The second alert remains at 10%. Listening shows the current left/right gap alongside shared battery history. The widget caches case readings per pair, the noise tile shows the lower bud level and the notification indicates charging.
 - After an Air pair disconnects, Home keeps its name and finish for the current app session and shows reconnect guidance. A new device session cancels unfinished case motion. The offline label and artwork do not enable device controls.
 - Home hides partial battery data while checking the Bluetooth profile. The connection notice fits in the title area so the device and settings buttons stay usable. If WebGL is unavailable, static earbud images use approximate colour filters.
-- Connect through Android Bluetooth and tap **Set up** on Home. Choose a finish, then **Next · Sound & controls**. Test left and right at low volume. Open the equalizer or the verified ANC and gesture controls. Reopen the profile from **My devices**.
+- Connect through Android Bluetooth and tap **Set up** in My devices. Choose a finish, then **Next · Sound & controls**. Test left and right at low volume. Open the equalizer or the verified ANC and gesture controls. Reopen the profile from **My devices**.
 - The phone EQ preset, gains, custom curve and last ANC strength start from the previous shared preferences. Changes are now saved per monitored output. Listening history and the hearing profile remain shared. When enabled, sync applies incoming EQ changes to the selected output.
 - A verified Air pair remembers ANC and gesture changes accepted through Earshot. If reported values differ, review the list and tap **Restore saved controls**. This sends the changes individually and stops if an operation fails. Startup and reconnection do not trigger a bulk restore.
 - The animated in-app connection popup shows available battery readings for 3.8 seconds. The profile lets you disable the popup and turn off colour-matched accents independently for each pair. No overlay permission is required.
@@ -90,7 +98,7 @@ The separately signed Test18 APK uses application ID `io.github.muzammilpatel.ai
 - Each pair's finish stays on this phone. When Android hides the address and no unique paired match exists, the Bluetooth name serves as the key. Identically named pairs can then share a finish.
 - Air 7, Air 7 Pro and Air 8 share the 3D case and battery animation. On standard Android audio routes whose names start with realme Buds Air, the player shows the same artwork. Only labeled earbud reports drive the meters. Android battery readings remain in the player.
 - On disconnect the camera pulls back, the earbuds settle into their slots and the lid shuts before search resumes. The first battery reading appears directly, with rolling digits reserved for later changes.
-- Home shows two moving spheres while searching. When the profile connects, the lid opens, each battery bar fills as its earbud lifts (left first, right 520 ms later) and the case fades. New battery reports can update the final pose during the animation. Reduced motion skips the delays.
+- Home shows a single green sphere while searching. When the profile connects, the lid opens, each battery bar fills as its earbud lifts (left first, right 520 ms later) and the case fades. New battery reports can update the final pose during the animation. Reduced motion skips the delays.
 - **Settings → Air 7 Pro controls** lists ten switches on a verified 064C12 connection. A missing value shows **No report**. The count measures how many states the earbuds reported, including switches that are off.
 - **Refresh** runs the Bluetooth check. On Air 7 Pro it also reads the noise cycle, active EQ, wear sensors and device list. A partial switch response prompts one read for omitted switches. This extra traffic occurs only during the manual check. Use **Settings → Bluetooth report → Copy** for the results.
 - Firmware installation, Golden Sound and translation remain in realme Link. Android negotiates the audio codec.

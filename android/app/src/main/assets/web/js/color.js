@@ -14,10 +14,10 @@
   };
   // Firmware colour IDs vary by market. Keep the chosen finish locally.
   const route = s => (s.outputName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const isAir = s => !!(s.airControls || route(s).startsWith("realmebudsair"));
+  const isAir = s => !!(s.airControls || route(s).includes("realmebudsair"));
   function colorOf(s) {
     if (Object.prototype.hasOwnProperty.call(COLORS, s.budColor)) return s.budColor;
-    const pro = s.productId === 0x064c12 || route(s).startsWith("realmebudsair7pro");
+    const pro = s.productId === 0x064c12 || route(s).includes("realmebudsair7pro");
     return isAir(s) && !pro ? "white" : "green";
   }
 

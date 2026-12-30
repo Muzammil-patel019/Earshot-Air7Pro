@@ -1,5 +1,13 @@
 # Earshot Pro Android handout
 
+## Test26 build and verification
+
+Earshot-Pro-Test26.apk is 3.1.0-test26, code 39, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `1fc94d2a252f849478c6f7a319e58cd373fd0148ff731342d0ef809041a46cac`. Install directly over Test25. Signature and alignment verified, certificate matches Test25. No storage or Bluetooth protocol changes.
+
+Home keeps the model and battery tracks mounted. If the control socket closes first, the last reading is labelled and dimmed until the audio route disconnects or fresh data arrives. The drain uses the visible tracks only. My devices holds connection status, setup, retry and the device list. Sound holds playback and volume. The sphere uses a transparent Blender render from android/tools/render_orb.py and lightweight CSS motion.
+
+All 15 check_startup.py scenarios passed against the signed APK in Chromium with WebGL disabled and simulated bridge events. The new handoff test covers a personalized Air 7 Pro name and control loss followed by route removal. Node motion and profile checks passed. Reviewed separate software WebGL previews. Physical verification on the iQOO 15 is still needed. With motion enabled, start from visible levels, close the case and watch the right, left and case bars. Reopen during the animation and confirm live levels resume. A Bluetooth report is useful if the control socket still drops.
+
 ## Test26 intake before implementation
 
 Prioritize the reported Home regression. Keep the hero and battery animation mounted while Android switches between the verified and media-only states. Move status and paired choices to My devices and transport to Sound. Create a new Blender sphere, keep reduced motion and preserve Test25 automation and backups.

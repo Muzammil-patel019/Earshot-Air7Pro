@@ -56,58 +56,17 @@
       <main id="page-stage" class="page-stage">
         <section id="page-home" class="page is-active" data-title="">
           <div class="stack">
-            <div id="monitor" aria-label="Device dashboard">
-              <button id="monitor-summary" data-goto="devices">
-                <span id="monitor-audio"></span>
-                <span id="monitor-controls"></span>
-                <span id="monitor-count"></span>
-              </button>
-              <div id="monitor-others" hidden></div>
-            </div>
-            <button id="setup-air" class="btn btn-solid" data-goto="color" hidden>Set up earbuds</button>
-            <div class="panel audio-card" id="media-panel" hidden>
-              <div class="row" id="control-pause" hidden>
-                <div class="row-text">
-                  <div class="row-title" id="control-title">Earbud controls paused</div>
-                  <div class="row-hint" id="control-note">The control link dropped three times. Close other earbud apps and try again.</div>
-                </div>
-                <button class="btn" id="resume-controls">Retry</button>
-              </div>
-              <span class="audio-label" id="audio-kind">Bluetooth audio</span>
-              <div class="audio-disc" aria-hidden="true">
-                <svg viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
-                  <path d="M11 46v-6a31 31 0 0 1 62 0v6M10 43h6a7 7 0 0 1 7 7v12a7 7 0 0 1-7 7h-3a5 5 0 0 1-5-5V48q0-5 5-5M74 43h-6a7 7 0 0 0-7 7v12a7 7 0 0 0 7 7h3a5 5 0 0 0 5-5V48q0-5-5-5"/>
-                  <path d="M32 41v10m10-20v30m10-20v10"/>
-                </svg>
-              </div>
-              <div id="audio-device" class="audio-name"></div>
-              <div class="transport">
-                <button class="btn" data-media="previous" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg></button>
-                <button class="btn btn-solid" data-media="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M3 4l10 8-10 8zm12 1h2v14h-2zm4 0h2v14h-2z"/></svg></button>
-                <button class="btn" data-media="next" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zm-1 7L5 5v14z"/></svg></button>
-              </div>
-              <div class="media-volume">
-                <button class="btn" data-media="down" aria-label="Decrease media volume">−</button>
-                <div><div class="row-hint" id="media-volume"></div><progress id="media-progress" max="100"></progress></div>
-                <button class="btn" data-media="up" aria-label="Increase media volume">+</button>
-              </div>
-              <div class="row"><div class="row-text"><div class="row-title">Battery</div>
-                <div id="media-battery" class="row-hint">Requires Bluetooth Battery Service</div></div>
-                <button class="btn" id="battery-read">Check</button>
-              </div>
-              <button class="btn btn-solid" data-goto="equalizer">Adjust sound</button>
-              <div class="row-hint">Playback and volume follow Android’s current media output. Phone EQ depends on your device.</div>
-            </div>
             <div class="panel home-panel rise" style="--i: 1">
               <div id="home-glow" class="glow" aria-hidden="true"><b></b><b></b><b></b></div>
               <div class="home-top">
                 <div class="rise" style="--i: 0">
                   <div id="home-avg-val" class="hero-num"></div>
                   <div id="home-avg-sub" class="hero-sub"></div>
+                  <button id="home-action" class="btn btn-solid home-fix" hidden></button>
                   <button id="home-fix" class="btn btn-solid home-fix" hidden></button>
                 </div>
                 <div id="home-stage" class="stage" aria-hidden="true">
-                  <i class="orb orb-l"></i><i class="orb orb-r"></i>
+                  <i class="orb"></i>
                   <canvas id="home-buds" class="buds-3d"></canvas>
                   <!-- Shown only if this phone can't draw 3D -->
                   <img class="bud bud-l" src="bud_left.png" loading="lazy" alt="" /><img class="bud bud-r" src="bud_right.png" loading="lazy" alt="" />
@@ -167,6 +126,20 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4.5h-4.5"/></svg>
               </button>
             </div>
+            <div id="monitor" aria-label="Device dashboard">
+              <div id="monitor-summary">
+                <span id="monitor-audio"></span>
+                <span id="monitor-controls"></span>
+              </div>
+              <div class="row" id="control-pause" hidden>
+                <div class="row-text">
+                  <div class="row-title" id="control-title">Earbud controls paused</div>
+                  <div class="row-hint" id="control-note">The control link dropped three times. Close other earbud apps and try again.</div>
+                </div>
+                <button class="btn" id="resume-controls">Retry</button>
+              </div>
+            </div>
+            <button id="setup-air" class="btn btn-solid" data-goto="color" hidden>Set up earbuds</button>
             <div id="device-cards"></div>
             <div id="device-message" class="panel" hidden>
               <h2 id="device-message-title"></h2>
@@ -292,16 +265,26 @@
 
         <section id="page-noise_control" class="page" data-title="Sound control">
           <div class="stack">
-            <div id="phone-sound" hidden>
-              <div class="panel">
-                <div class="row-hint">Android audio</div>
-                <h2 id="sound-output"></h2>
-                <div class="media-volume">
-                  <button class="btn" data-media="down" aria-label="Decrease media volume">−</button>
-                  <div><div class="row-hint" id="sound-volume"></div><progress id="sound-progress" max="100"></progress></div>
-                  <button class="btn" data-media="up" aria-label="Increase media volume">+</button>
-                </div>
+            <div class="panel audio-card" id="media-panel" hidden>
+              <span class="audio-label" id="audio-kind">Bluetooth audio</span>
+              <div id="audio-device" class="audio-name"></div>
+              <div class="transport">
+                <button class="btn" data-media="previous" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg></button>
+                <button class="btn btn-solid" data-media="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M3 4l10 8-10 8zm12 1h2v14h-2zm4 0h2v14h-2z"/></svg></button>
+                <button class="btn" data-media="next" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zm-1 7L5 5v14z"/></svg></button>
               </div>
+              <div class="media-volume">
+                <button class="btn" data-media="down" aria-label="Decrease media volume">−</button>
+                <div><div class="row-hint" id="media-volume"></div><progress id="media-progress" max="100"></progress></div>
+                <button class="btn" data-media="up" aria-label="Increase media volume">+</button>
+              </div>
+              <div class="row"><div class="row-text"><div class="row-title">Battery</div>
+                <div id="media-battery" class="row-hint">Requires Bluetooth Battery Service</div></div>
+                <button class="btn" id="battery-read">Check</button>
+              </div>
+              <div class="row-hint">Controls follow Android’s media output.</div>
+            </div>
+            <div id="phone-sound" hidden>
               <div class="rows">
                 <div class="row"><span class="row-text"><span class="row-title">Stereo check</span>
                   <span class="row-hint">Pause music and set a low volume.</span></span>

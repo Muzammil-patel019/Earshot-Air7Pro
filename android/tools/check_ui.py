@@ -151,6 +151,8 @@ with sync_playwright() as driver:
         outputKind:"Bluetooth · A2DP",productId:null,devicePresets:null,standardBattery:"85% · 82%",battery:{},
         mediaVolume:5,mediaMax:15,fitAvailable:false,factoryAvailable:false,abilities:{}})""")
     view('home')
+    assert page.locator('#media-panel').is_hidden()
+    view('noise_control')
     assert page.locator('#media-panel').is_visible()
     assert page.inner_text('#media-battery') == '85% · 82%'
     assert not page.locator('#stored-row').is_visible()

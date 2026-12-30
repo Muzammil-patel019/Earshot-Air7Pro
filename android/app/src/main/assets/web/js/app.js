@@ -166,6 +166,7 @@
   // Keep only artwork and a label across a route removal. Never retain battery
   // readings, writable settings or permissions from the previous session.
   let lastAir = null;
+  let hasTracks = false;
   const reconnect = {
     title: "Disconnected",
     text: "Open the case to reconnect, or choose a device in Bluetooth settings.",
@@ -175,6 +176,7 @@
     if (state.connected) {
       const session = state.profileSession ?? state.outputId;
       if (lastAir && lastAir.session !== session) {
+        hasTracks = false;
         homeBuds.resetPose();
         for (const side of ["left", "right"]) delete shownEst[side];
       }
@@ -196,7 +198,7 @@
     onMeter: (side, visible) => $("lane-" + side).classList.toggle("awaiting-lift", !visible),
     onClosing(active) {
       $("home-stage").classList.toggle("is-closing", active);
-      returning = active && !!app.offlineAir && !$("home-lanes").hidden && state.page === "home";
+      returning = active && !!lastAir && !$("home-lanes").hidden && state.page === "home";
       $("home-lanes").classList.toggle("returning", returning);
       if (!active) {
         for (const ticks of Object.values(laneTicks))
@@ -214,7 +216,7 @@
   });
 
   // Android may announce A2DP several seconds before the control socket is ready.
-  // Only defer the home player. Keep hardware controls gated by the verified state.
+  // Defer the media-only message. Keep hardware controls gated by the verified state.
   let pendingRoute = null;
   let profileTimer;
   function updateProfileWait() {
@@ -232,24 +234,20 @@
 
   // A route name selects artwork only. Android Battery Service readings
   // are anonymous and must never be assigned to a particular earbud.
-  const stageHome = $("home-stage").parentElement;
-  const lanesHome = $("home-lanes").parentElement;
-  const mediaDisc = $("media-panel").querySelector(".audio-disc");
   function renderBattery() {
-    const routeName = (state.outputName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const mediaAir = !!(state.connected && state.standard && !state.missing &&
-      !app.checkingProfile && routeName.startsWith("realmebudsair"));
-    const on = state.connected && (!state.standard || mediaAir);
-    const b = on && (!mediaAir || state.vendor) ? state.battery : {};
+    const basic = state.connected && state.standard;
+    const mediaAir = basic && lastAir && !state.missing;
+    // Keep only the drawn tracks while Android audio survives a control loss.
+    // No readings are copied back to the device state or history.
+    const pending = mediaAir && !state.vendor && hasTracks;
+    const on = state.connected && (!basic || (mediaAir && (!app.checkingProfile || pending)));
+    const b = on && (!basic || state.vendor) ? state.battery : {};
     const lanes = $("home-lanes");
     const stage = $("home-stage");
-    if (mediaAir && stage.parentElement === stageHome) {
-      mediaDisc.before(stage, lanes);
-    } else if (!mediaAir && stage.parentElement !== stageHome) {
-      stageHome.append(stage);
-      lanesHome.append(lanes);
-    }
-    mediaDisc.hidden = mediaAir;
+    const action = $("home-action");
+    action.hidden = true;
+    document.body.classList.toggle("home-quiet", !state.connected || !!basic);
+    lanes.classList.toggle("pending", !!pending);
     if (on) $("lane-case").classList.remove("awaiting-lift");
     stage.classList.toggle("is-on", on);
     // Charging buds are sitting in the case, so that's where they are shown.
@@ -258,10 +256,16 @@
       { left: b.left != null || b.right == null, right: b.right != null || b.left == null },
       { left: !!b.charging_left, right: !!b.charging_right },
     );
-    if (returning && !on) {
+    if (pending || (returning && !on)) {
+      $("home-fix").hidden = true;
       $("home-avg-val").classList.add("is-words");
-      swapWords($("home-avg-val"), "Disconnecting…");
-      swapWords($("home-avg-sub"), "Returning to the case");
+      swapWords($("home-avg-val"), pending ? "Audio connected" : "Disconnecting…");
+      swapWords($("home-avg-sub"), pending ? "Last reading · Battery updates paused" : "Returning to the case");
+      if (pending && state.controlsPaused) {
+        action.hidden = false;
+        action.textContent = "My devices";
+        action.onclick = () => app.navigateTo("devices");
+      }
       swapWords($("home-avg-est"), "Not available");
       $("home-glow").dataset.tone = "none";
       homeBuds.setStatus("none");
@@ -285,6 +289,25 @@
     const buds = [b.left, b.right].filter((v) => v != null);
     const lowest = buds.length ? Math.min(...buds) : null;
     const hero = $("home-avg-val");
+    hasTracks = !!lastAir && lowest != null;
+    if (basic && !state.missing && !app.checkingProfile && lowest == null) {
+      lanes.hidden = $("home-fix").hidden = true;
+      hero.classList.add("is-words");
+      hero.classList.remove("shimmer");
+      const retry = state.controlsPaused || state.controlRecovery;
+      swapWords(hero, "Audio connected");
+      swapWords($("home-avg-sub"), retry ? "Earbud controls are temporarily unavailable." :
+        state.standardBattery || "Playback and volume are available in Sound.");
+      action.hidden = false;
+      action.textContent = retry ? "My devices" : "Open Sound";
+      action.onclick = () => app.navigateTo(retry ? "devices" : "noise_control");
+      swapWords($("home-avg-est"), "Not available");
+      stage.classList.remove("is-searching", "no-left", "no-right");
+      $("home-glow").dataset.tone = "none";
+      homeBuds.setStatus("none");
+      homeBuds.setCaseLight(false);
+      return;
+    }
     const showNumber = on && lowest != null;
     hero.classList.toggle("is-words", !showNumber);
     const need = on ? null : app.offlineAir && state.missing === "pairing"
