@@ -64,7 +64,7 @@ final class Link {
     volatile android.media.AudioDeviceInfo output;
     volatile boolean suspended;
     private volatile int routeGeneration;
-    private long openedAt;
+    private long openedAt, completedAt;
     private volatile int lastCommand;
     private final long started = System.nanoTime();
     private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
@@ -174,7 +174,7 @@ final class Link {
     // together. Keep the existing connection attempt and its backoff.
     synchronized void wake() {
         if (connected || suspended || paused || (next != null && !next.isDone())) return;
-        if (attempts >= RETRY_SECONDS.length) attempts = 0;
+        // An ACL or activity wake must not reset the backoff for the same device.
         long remaining = retryAt == 0 ? 0 : retryAt - System.nanoTime();
         schedule(Math.max(0, remaining));
     }
@@ -278,6 +278,7 @@ final class Link {
             socket = opened;
             address = device.getAddress();
             openedAt = System.nanoTime();
+            completedAt = 0;
             lastCommand = -1;
             received = 0;
             lastReply = -1;
@@ -348,6 +349,7 @@ final class Link {
 
         // Serialize discovery. Firmware can drop consecutive queries on a busy link.
         Models model = protocol.model;
+        note("discovery spacing " + RecoveryPolicy.delayMs(shortDrops) + "ms");
         query(protocol.subscribe());
         // Give the control channel time to settle after a failed session.
         // Skip a redundant battery read if the subscription already delivered it.
@@ -369,13 +371,20 @@ final class Link {
             query(protocol.askVolumeEnhancer());
         query(protocol.askFirmware());
         if (origin == socket && !recovering()) query(protocol.askColor());
-        if (origin == socket) note("discovery finished");
+        synchronized (this) {
+            if (origin != socket) return false;
+            completedAt = System.nanoTime();
+            note("discovery finished");
+        }
         return connected;
     }
 
     void query(byte[] frame) {
         if (!connected) return;
-        if (recovering()) pause(250);
+        BluetoothSocket origin = socket;
+        if (discovering) pause(RecoveryPolicy.delayMs(shortDrops));
+        else if (recovering()) pause(250);
+        if (origin == null || origin != socket) return;
         int command = (frame[4] & 255) | ((frame[5] & 255) << 8);
         ask(frame, command | 0x8000, 450);
     }
@@ -421,13 +430,14 @@ final class Link {
                     + ", last command 0x" + Integer.toHexString(lastCommand) + ", received " + received
                     + (lastReply < 0 ? "" : ", last response 0x" + Integer.toHexString(lastReply)));
             quiet = false;
-            if (seconds >= 20) shortDrops = 0;
-            else if (failure && verified() && ++shortDrops >= 3) {
+            boolean stable = RecoveryPolicy.stable(completedAt, System.nanoTime());
+            shortDrops = RecoveryPolicy.dropsAfterClose(shortDrops, stable, failure, verified());
+            if (shortDrops >= 3 && !paused) {
                 paused = true;
                 note("automatic retry paused after 3 short verified sessions");
             }
             // A handshake alone isn't a stable session. Back off across short-lived links.
-            if (seconds >= 30) attempts = 0;
+            if (stable || (!verified() && seconds >= 30)) attempts = 0;
             if (recover && !suspended && !paused) retry();
         }
         close(old);

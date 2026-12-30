@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test26** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**3.1.0-test27** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,6 +12,16 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## Test27 motion, listening tools and connection recovery
+
+Install over Test26 without clearing data. The package and signer are unchanged.
+
+- **Settings → App → Disconnected animation** lets you choose Silk Loop (default) or Sound Wave. Both are drawn locally in a canvas. Reduced motion holds one frame. The animation stops when you leave Home or the earbuds appear.
+- **Sound → Listening tools → MindFlow** generates Rain, Surf or Deep noise offline on the phone for Bluetooth outputs. Pause other audio and start at low volume. The player checks routing with silence before starting and stops on route loss, audio focus loss, an activity pause or sleep timer expiry. It does not write to earbud firmware.
+- **Sound → Listening tools → Translate** sends a phrase only on request to an installed translator. With no phrase, the shortcut opens Google Translate for conversation mode if installed. Translation availability, network use and privacy depend on that app.
+- Both Android widget sizes replace unavailable ANC controls with a status strip. Tap it or the case label to open Sound. Tap elsewhere on the widget background to open Earshot.
+- Control discovery waits between queries and increases the spacing after short failures. The stability window begins after discovery completes. Waking the app no longer resets a long retry delay. After three short verified failures, use **My devices → Retry**. Android audio can stay connected separately.
 
 ## Test26 Home and connection states
 
@@ -98,7 +108,7 @@ The separately signed Test18 APK uses application ID `io.github.muzammilpatel.ai
 - Each pair's finish stays on this phone. When Android hides the address and no unique paired match exists, the Bluetooth name serves as the key. Identically named pairs can then share a finish.
 - Air 7, Air 7 Pro and Air 8 share the 3D case and battery animation. On standard Android audio routes whose names start with realme Buds Air, the player shows the same artwork. Only labeled earbud reports drive the meters. Android battery readings remain in the player.
 - On disconnect the camera pulls back, the earbuds settle into their slots and the lid shuts before search resumes. The first battery reading appears directly, with rolling digits reserved for later changes.
-- Home shows a single green sphere while searching. When the profile connects, the lid opens, each battery bar fills as its earbud lifts (left first, right 520 ms later) and the case fades. New battery reports can update the final pose during the animation. Reduced motion skips the delays.
+- Home shows the selected animation while searching. When the profile connects, the lid opens, each battery bar fills as its earbud lifts (left first, right 520 ms later) and the case fades. New battery reports can update the final pose during the animation. Reduced motion skips the delays.
 - **Settings → Air 7 Pro controls** lists ten switches on a verified 064C12 connection. A missing value shows **No report**. The count measures how many states the earbuds reported, including switches that are off.
 - **Refresh** runs the Bluetooth check. On Air 7 Pro it also reads the noise cycle, active EQ, wear sensors and device list. A partial switch response prompts one read for omitted switches. This extra traffic occurs only during the manual check. Use **Settings → Bluetooth report → Copy** for the results.
 - Firmware installation, Golden Sound and translation remain in realme Link. Android negotiates the audio codec.

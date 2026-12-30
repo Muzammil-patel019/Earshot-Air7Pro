@@ -66,7 +66,7 @@
                   <button id="home-fix" class="btn btn-solid home-fix" hidden></button>
                 </div>
                 <div id="home-stage" class="stage" aria-hidden="true">
-                  <i class="orb"></i>
+                  <canvas class="orb" id="silk" width="720" height="660"></canvas>
                   <canvas id="home-buds" class="buds-3d"></canvas>
                   <!-- Shown only if this phone can't draw 3D -->
                   <img class="bud bud-l" src="bud_left.png" loading="lazy" alt="" /><img class="bud bud-r" src="bud_right.png" loading="lazy" alt="" />
@@ -337,6 +337,27 @@
               </div>
             </div>
 
+            <section class="panel" id="sound-tools">
+              <div class="profile-kicker">LISTENING TOOLS</div>
+              <div id="ambient-panel" hidden>
+                <div class="row">
+                  <div class="row-text"><h2 class="row-title">MindFlow</h2>
+                    <div class="row-hint" id="ambient-status" aria-live="polite"></div>
+                  </div>
+                  <select class="btn" id="ambient-choice" aria-label="Ambient sound">
+                    <option value="1">Rain</option><option value="2">Surf</option><option value="3">Deep noise</option>
+                  </select>
+                </div>
+                <button class="btn btn-solid" id="ambient-play">Play sound</button>
+                <p class="row-hint">Pause music and start at low volume. Plays offline while Earshot is open. Use the sleep timer to stop automatically.</p>
+              </div>
+              <details id="translate-tools">
+                <summary>Translate</summary>
+                <p class="row-hint">Send a phrase to your translation app, or open Google Translate for conversation mode. Your translator may use the internet.</p>
+                <textarea id="translate-text" maxlength="1000" placeholder="Enter a phrase" aria-label="Phrase to translate"></textarea>
+                <button class="btn" id="translate-go">Open Google Translate</button>
+              </details>
+            </section>
             <section class="panel" id="session-panel" hidden>
               <div class="profile-kicker">AUTOMATION</div>
               <div class="row">
@@ -901,6 +922,12 @@
                   <button class="segmented-btn" data-theme-mode="light" role="tab" aria-selected="false">Light</button>
                 </div>
               </div>
+              <label class="row">
+                <span class="row-text"><span class="row-title">Disconnected animation</span></span>
+                <select id="home-motion" class="btn" aria-label="Disconnected animation">
+                  <option value="silk">Silk Loop</option><option value="wave">Sound Wave</option>
+                </select>
+              </label>
               <button class="row" data-goto="about">
                 <span class="row-title">About Earshot Pro</span>
                 <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
@@ -1231,6 +1258,7 @@
     <script src="js/audio.js"></script>
     <script src="js/air7.js"></script>
     <script src="js/profile.js"></script>
+    <script src="js/silk.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

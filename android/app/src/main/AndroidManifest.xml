@@ -33,6 +33,8 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <queries>
+        <package android:name="com.google.android.apps.translate" />
+        <intent><action android:name="android.intent.action.TRANSLATE" /><data android:mimeType="text/plain" /></intent>
         <package android:name="com.realme.link" />
     </queries>
     <application

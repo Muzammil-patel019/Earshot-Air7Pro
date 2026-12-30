@@ -19,6 +19,7 @@ import java.util.Map;
 
 /** The home screen widget: the battery of each earbud and the case, and a slider for the noise mode. */
 public class BudsWidget extends AppWidgetProvider {
+    static final String SOUND = "io.github.muzammilpatel.air7pro.SOUND";
     private static final String CHOOSE = "io.github.muzammilpatel.air7pro.CHOOSE_NOISE";
     private static final String MODE = "mode";
     private static final String CANCELLING = "ANC"; // the strength that was used last
@@ -41,7 +42,7 @@ public class BudsWidget extends AppWidgetProvider {
     /** Draws every widget again, if what they show has changed. */
     static void refresh(EarshotApp app) {
         Battery battery = app.battery();
-        String now = app.isConnected() + app.mode() + battery.left + battery.right + battery.box
+        String now = app.noiseReady() + app.widgetStatus() + app.mode() + battery.left + battery.right + battery.box
                 + app.caseLevel() + caseLabel(app) + battery.chargingLeft + battery.chargingRight
                 + battery.chargingBox + app.alertLevel();
         if (now.equals(shown)) return;
@@ -106,7 +107,17 @@ public class BudsWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_case_label, caseLabel(app)
                 + (battery.chargingBox && battery.box != null ? " ⚡" : ""));
 
-        String mode = app.isConnected() ? app.mode() : "";
+        boolean controls = app.noiseReady();
+        views.setViewVisibility(R.id.widget_modes, controls ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_status, controls ? View.GONE : View.VISIBLE);
+        views.setTextViewText(R.id.widget_status, app.widgetStatus());
+        PendingIntent sound = PendingIntent.getActivity(app, 27,
+                new Intent(app, MainActivity.class).setAction(SOUND),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        views.setOnClickPendingIntent(R.id.widget_status, sound);
+        views.setOnClickPendingIntent(R.id.widget_case_label, sound);
+        views.setContentDescription(R.id.widget_case_label, caseLabel(app) + " · Open Sound");
+        String mode = controls ? app.mode() : "";
         setMode(app, views, 1, R.id.widget_cancelling, R.id.widget_cancelling_on,
                 R.id.widget_cancelling_off, R.string.mode_cancelling, CANCELLING,
                 mode.startsWith("ANC_"));

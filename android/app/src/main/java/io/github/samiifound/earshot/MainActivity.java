@@ -74,6 +74,19 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     private final Runnable load = () -> loadPage(false);
     private final Runnable timeout = () -> recover(page, "timeout");
     private boolean pageReady;
+    private boolean pendingSound;
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        pendingSound = BudsWidget.SOUND.equals(intent.getAction());
+        showSound();
+    }
+
+    private void showSound() {
+        if (!pendingSound || !pageReady) return;
+        pendingSound = false;
+        run("BudsApp.navigateTo('noise_control')");
+    }
     private EarshotApp.Done cameraAnswer;
     private final Map<String, String> sent = new HashMap<>();
     private int top;
@@ -83,6 +96,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         app = EarshotApp.of(this);
+        pendingSound = savedInstanceState == null && BudsWidget.SOUND.equals(getIntent().getAction());
         setContentView(R.layout.launch);
         root = findViewById(R.id.root);
         startup = findViewById(R.id.startup);
@@ -175,6 +189,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
     protected void onPause() {
         // Permission dialogs can pause the activity for as long as the user needs.
         resumed = false;
+        app.stopAmbient();
         root.removeCallbacks(timeout);
         if (page != null) page.onPause();
         super.onPause();
@@ -365,6 +380,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                         root.removeCallbacks(timeout);
                         startup.setVisibility(View.GONE);
                         run("window.__enableModels()");
+                        showSound();
                     }
                 });
             });
@@ -467,6 +483,26 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "standard_battery":
                 done.done(app.readStandardBattery());
                 return;
+            case "ambient":
+                done.done(resumed && app.ambient(arguments.getInt(0), arguments.getInt(1)));
+                return;
+            case "translate":
+                String phrase = arguments.getString(0).trim();
+                if (phrase.length() > 1000) { done.done(false); return; }
+                Intent translator = phrase.isEmpty()
+                        ? getPackageManager().getLaunchIntentForPackage("com.google.android.apps.translate")
+                        : new Intent("android.intent.action.TRANSLATE").setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, phrase);
+                if (!phrase.isEmpty() && translator.resolveActivity(getPackageManager()) == null) {
+                    translator = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .setPackage("com.google.android.apps.translate").putExtra(Intent.EXTRA_TEXT, phrase);
+                }
+                if (translator == null || translator.resolveActivity(getPackageManager()) == null) {
+                    done.done(false);
+                    return;
+                }
+                open(translator);
+                break;
             case "check_channel":
                 app.checkChannel(arguments.getBoolean(0), done);
                 return;

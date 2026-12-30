@@ -72,7 +72,26 @@
       s.gameOwned ? "Low latency enabled by Earshot" :
       "Switches earbud latency for game audio. Manual changes turn automation off.";
   }
+  $("ambient-play").onclick = async () => {
+    const scene = state.ambientScene ? 0 : Number($("ambient-choice").value);
+    if (!await api()?.ambient(state.profileSession, scene))
+      app.showToast("Pause other audio and check Bluetooth and media volume.");
+  };
+  $("translate-text").oninput = () => {
+    $("translate-go").textContent = $("translate-text").value.trim() ? "Translate phrase" : "Open Google Translate";
+  };
+  $("translate-go").onclick = async () => {
+    if (!await api()?.translate($("translate-text").value.trim()))
+      app.showToast("Install Google Translate or a compatible translator.");
+  };
   app.renderAudio = () => {
+    const playing = !!state.ambientScene;
+    $("ambient-panel").hidden = !playing && (!state.connected || !(state.outputId >= 0));
+    $("ambient-choice").disabled = playing;
+    if (playing) $("ambient-choice").value = String(state.ambientScene);
+    $("ambient-play").textContent = playing ? "Stop sound" : "Play sound";
+    $("ambient-status").textContent = playing ? "Playing on " + state.outputName :
+      state.ambientError ? "Playback interrupted. Check the audio output." : "Offline sounds";
     renderSession();
     const s=state, basic=!!s.standard, pro=s.productId===0x064c12;
     const verified=!!(s.hasAnc ?? pro);

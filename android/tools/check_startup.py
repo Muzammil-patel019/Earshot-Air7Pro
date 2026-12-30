@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("automation", "dock", "dashboard", "history", "return", "handoff", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
+SCENARIOS = ("tools", "automation", "dock", "dashboard", "history", "return", "handoff", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
 
 
 def exercise(browser, apk, scenario):
@@ -290,12 +290,39 @@ def exercise(browser, apk, scenario):
         assert page.locator("#home-stage.is-searching").is_visible()
         page.wait_for_timeout(1200)
         assert page.locator("#home-stage .orb").count() == 1
-        assert page.locator("#home-stage .orb").evaluate("el => getComputedStyle(el).animationName") == "orbit"
+        assert page.locator("#home-stage .orb.painted").get_attribute("data-design") == "silk"
         assert page.locator("#home-lanes").is_hidden()
         assert page.locator("#home-avg-val").inner_text() == "Connecting…"
         page.evaluate('__budsUpdate({mediaVolume:7})')
         page.locator("#home-action").wait_for(state="visible", timeout=15000)
         assert page.locator("#topbar-status-text").inner_text() == "Android audio"
+    if scenario == "tools":
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""__budsUpdate({connected:false,missing:'pairing',waveMotion:false});
+            BudsApp.navigateTo('app_settings')""")
+        page.locator("#home-motion").select_option("wave")
+        assert page.evaluate("[lastCall,lastArgs]") == ["set_option", ["waveMotion",True]]
+        page.evaluate("BudsApp.navigateTo('home')")
+        expect(page.locator("#silk")).to_have_attribute("data-design","wave")
+        still = page.evaluate("document.querySelector('#silk').toDataURL()")
+        page.wait_for_timeout(250)
+        assert page.evaluate("document.querySelector('#silk').toDataURL()") == still
+        page.evaluate("""__budsUpdate({connected:true,standard:true,outputId:4,profileSession:27,
+            missing:null,outputName:"Air 7 Pro",ambientScene:0}); BudsApp.navigateTo('noise_control')""")
+        page.locator("#ambient-choice").select_option("2")
+        page.locator("#ambient-play").click()
+        assert page.evaluate("[lastCall,lastArgs]") == ["ambient",[27,2]]
+        page.evaluate("__budsUpdate({ambientScene:2})")
+        assert page.locator("#ambient-choice").is_disabled()
+        page.locator("#ambient-play").click()
+        assert page.evaluate("lastArgs") == [27,0]
+        page.evaluate("__budsUpdate({ambientScene:0,connected:false,outputId:-1})")
+        assert page.locator("#ambient-panel").is_hidden()
+        page.locator("#translate-tools summary").click()
+        page.locator("#translate-text").fill("  Hello नमस्ते  ")
+        page.locator("#translate-go").click()
+        assert page.evaluate("[lastCall,lastArgs]") == ["translate",["Hello नमस्ते"]]
+        page.evaluate("BudsApp.navigateTo('home')")
     if scenario == "automation":
         page.emulate_media(reduced_motion="reduce")
         page.evaluate("""__budsUpdate({connected:true, standard:true, missing:null, vendor:false,

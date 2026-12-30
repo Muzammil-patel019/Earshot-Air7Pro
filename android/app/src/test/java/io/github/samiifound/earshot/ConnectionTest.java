@@ -40,6 +40,32 @@ public class ConnectionTest {
         link.protocol.model = Models.AIR7_PRO;
     }
 
+    @Test public void bothWidgetsReplaceUnavailableControls() throws Exception {
+        java.lang.reflect.Method views = BudsWidget.class.getDeclaredMethod("views", EarshotApp.class, boolean.class);
+        views.setAccessible(true);
+        for (boolean connected : new boolean[]{false,true}) {
+            app.onLink(connected);
+            for (boolean tall : new boolean[]{false,true}) {
+                android.widget.RemoteViews rv = (android.widget.RemoteViews) views.invoke(null, app, tall);
+                android.view.View root = rv.apply(app, new android.widget.FrameLayout(app));
+                assertEquals(connected, root.findViewById(R.id.widget_modes).getVisibility() == android.view.View.VISIBLE);
+                assertEquals(!connected, root.findViewById(R.id.widget_status).getVisibility() == android.view.View.VISIBLE);
+                assertTrue(root.findViewById(R.id.widget_case_label).hasOnClickListeners());
+            }
+        }
+    }
+
+    @Test public void motionAndWidgetFallback() {
+        app.setOption("waveMotion", true);
+        assertTrue(app.snapshot().optBoolean("waveMotion"));
+        app.setOption("waveMotion", false);
+        assertFalse(app.snapshot().optBoolean("waveMotion"));
+        assertFalse(app.ambient(-1, 1));
+        assertFalse(app.ambient(0, 4));
+        assertTrue(app.ambient(0, 0));
+        assertTrue(app.widgetStatus().contains("Disconnected"));
+    }
+
     @Test public void repeatedShortSessionsBackOffUntilAStableSession() throws Exception {
         setField(app, "open", true);
         for (int expected : new int[]{3, 6, 12, 24, 45, 60, 60, 3}) {
@@ -48,6 +74,7 @@ public class ConnectionTest {
             setField(link, "connected", true);
             long duration = expected == 3 && link.report().contains("retry") ? 31L : 1L;
             setField(link, "openedAt", System.nanoTime() - duration * 1_000_000_000L);
+            setField(link, "completedAt", duration == 31 ? System.nanoTime() - 25_000_000_000L : 0L);
             link.lostClassic();
             link.rest();
             assertTrue(link.report(), link.report().endsWith("retry in " + expected + "s"));

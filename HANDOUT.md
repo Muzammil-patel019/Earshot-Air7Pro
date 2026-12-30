@@ -1,5 +1,17 @@
 # Earshot Pro Android handout
 
+## Test27 build and verification
+
+Earshot-Pro-Test27.apk is version 3.1.0-test27, code 40, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `5697f4b609195eb829c98a593271f79deeda7bc9d771ed9794e39e91b4ecc1a5`. Signature, same signer as Test26, package and alignment verified. Install over Test26 without clearing data.
+
+Settings → App → Disconnected animation uses global waveMotion, default false for Silk Loop. Sound Wave is the alternative. Both pause off Home and respect reduced motion. The previous sphere remains a static canvas fallback. The stage and battery lanes stay mounted through control loss.
+
+Sound → Listening tools includes phone-generated offline Rain, Surf and Deep noise. MindFlow uses a routed AudioTrack with silent lead-in, low gain and focus handling. Playback is foreground only. Translation passes explicitly submitted text to Android or Google Translate, and the empty action opens Google Translate. No built-in live interpreter or firmware changes. Both widget layouts show status when controls are unavailable and link to Sound via the case label or status strip.
+
+Discovery query spacing is 120, 400 or 700 ms according to previous short drops. Stability requires 20 seconds after discovery, so the quiet handshake cannot erase the failure budget. Retain the three-drop pause and manual Retry under My devices.
+
+13 Robolectric tests passed including both widget layouts, 16 packaged Chromium scenarios passed with simulated bridge data, and 331 synthetic protocol checks passed. Standalone Test27Checks, session, upgrade, motion and profile checks passed. Reviewed screenshots from the signed build. Physical iQOO 15 and Air 7 Pro tests still needed for RFCOMM reliability, media routing, sound quality, launcher and translator behavior. Start at low volume, verify route removal stops playback, and copy a Bluetooth report if the link drops again.
+
 ## Test27 intake before implementation
 
 Roadmap clarification adds translation and enhanced widgets alongside MindFlow.

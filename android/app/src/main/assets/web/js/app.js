@@ -169,7 +169,7 @@
   let hasTracks = false;
   const reconnect = {
     title: "Disconnected",
-    text: "Open the case to reconnect, or choose a device in Bluetooth settings.",
+    text: "Open the case to reconnect your earbuds.",
     button: "Bluetooth settings",
   };
   function updateHomeDevice() {
@@ -919,7 +919,14 @@
     const ok = await api()?.battery_option(session, key, !state[key]);
     if (!ok && session === state.profileSession) app.showToast("Connect your earbuds and try again.");
   };
+  $("home-motion").onchange = async e => {
+    const wave = e.target.value === "wave";
+    if (await api()?.set_option("waveMotion", wave)) state.waveMotion = wave;
+    renderOptions();
+  };
   const renderOptions = () => {
+    $("home-motion").value = state.waveMotion ? "wave" : "silk";
+    if ($("silk").dataset.design !== $("home-motion").value) app.syncSilk?.();
     for (const key of batteryOptions) {
       $(key + "-row").hidden = !state.vendor || state.standard || state.profileSession == null;
       setSwitch(key, state[key]);

@@ -72,9 +72,9 @@ public class EarshotApp extends Application implements Link.Listener {
     private static final long DAY = 86400000;
     private static final List<String> ANSWERS_ONLY = Arrays.asList("worn", "eqChanged");
     static final List<String> OPTIONS =
-            Arrays.asList("background", "lowAlert", "awayAlert", "lastSeenOn", "reminder", "welcomed", "matchFinish", "connectionCard");
+            Arrays.asList("background", "lowAlert", "awayAlert", "lastSeenOn", "reminder", "welcomed", "matchFinish", "connectionCard", "waveMotion");
     private static final List<String> OFF_AT_FIRST =
-            Arrays.asList("awayAlert", "lastSeenOn", "welcomed");
+            Arrays.asList("awayAlert", "lastSeenOn", "welcomed", "waveMotion");
 
     interface Watcher {
         void onChanged();
@@ -141,10 +141,44 @@ public class EarshotApp extends Application implements Link.Listener {
             if (standard() && (open || backgroundAudio())) main.postDelayed(this, open ? 5000 : 15000);
         }
     };
+    private AmbientPlayer ambient;
+    private boolean ambientError;
+
+    void stopAmbient() {
+        if (ambient != null) ambient.cancel();
+    }
+
+    boolean ambient(int route, int scene) {
+        if (scene == 0) { stopAmbient(); return true; }
+        AudioManager audio = getSystemService(AudioManager.class);
+        AudioDeviceInfo target = outputs.current();
+        if (scene < 1 || scene > 3 || route != profileSession || target == null || !open
+                || ambient != null || channelCheck != null || testingHearing || fitRunning || ringing
+                || audio.getMode() != AudioManager.MODE_NORMAL || audio.isMusicActive()
+                || audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) return false;
+        AmbientPlayer player = new AmbientPlayer(scene, target, audio);
+        ambient = player;
+        ambientError = false;
+        new Thread(() -> {
+            boolean ok = false;
+            try { ok = player.play(); }
+            finally {
+                boolean failed = !ok;
+                main.post(() -> {
+                    ambient = null;
+                    ambientError = failed && open && route == profileSession;
+                    changed();
+                });
+            }
+        }, "Earshot ambient").start();
+        changed();
+        return true;
+    }
+
     void checkChannel(boolean right, Done done) {
         AudioDeviceInfo target = outputs.current();
         AudioManager audio = getSystemService(AudioManager.class);
-        if (!open || target == null || channelCheck != null || ringing || testingHearing || fitRunning
+        if (!open || ambient != null || target == null || channelCheck != null || ringing || testingHearing || fitRunning
                 || audio.getMode() != AudioManager.MODE_NORMAL || audio.isMusicActive()
                 || audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
             done.done(false);
@@ -323,7 +357,8 @@ public class EarshotApp extends Application implements Link.Listener {
                 && audio.getMode() == AudioManager.MODE_NORMAL && audio.isMusicActive();
         boolean expired = session.expire(now);
         if (armed && !session.armed()) setDeadline(0);
-        if (expired && media) {
+        if (expired && ambient != null) stopAmbient();
+        else if (expired && media) {
             try { outputs.key("pause"); } catch (RuntimeException ignored) {}
         }
         if (session.breakDue(now, media && !expired, interval))
@@ -360,6 +395,8 @@ public class EarshotApp extends Application implements Link.Listener {
                 if (worn && !open && option("awayAlert")) main.postDelayed(alertAway, AWAY_AFTER);
             }
             if (outputs.current() != null) main.removeCallbacks(alertAway);
+            stopAmbient();
+            ambientError = false;
             stopAutomation();
             lastAudioTick = SystemClock.elapsedRealtime();
             wantedNoise = null;
@@ -579,6 +616,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     void setOpen(boolean isOpen) {
         open = isOpen;
+        if (!open) stopAmbient();
         if (!open && channelCheck != null) channelCheck.cancel();
         main.removeCallbacks(countAudio);
         if (open) {
@@ -1423,7 +1461,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** The test needs the plain sound. False if it doesn't go to the earbuds. */
     boolean testHearing(boolean on) {
-        if (on && (channelCheck != null || fitRunning || ringing || !playsToEarbuds())) return false;
+        if (on && (ambient != null || channelCheck != null || fitRunning || ringing || !playsToEarbuds())) return false;
         testingHearing = on;
         applyEqualizer();
         if (isEqOnBuds()) {
@@ -1444,7 +1482,7 @@ public class EarshotApp extends Application implements Link.Listener {
     };
 
     void fitTest(final boolean start, final Done done) {
-        if (start && (channelCheck != null || !connected || !link.protocol.model.fit() || fitRunning || ringing || testingHearing
+        if (start && (ambient != null || channelCheck != null || !connected || !link.protocol.model.fit() || fitRunning || ringing || testingHearing
                 || battery.chargingLeft || battery.chargingRight)) {
             if (done != null) done.done(false);
             return;
@@ -1572,7 +1610,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     /** Plays a loud sound on both. It stops by itself after a while. */
     void ring(final boolean on, final Done done) {
-        if (on && (channelCheck != null || fitRunning || testingHearing)) {
+        if (on && (ambient != null || channelCheck != null || fitRunning || testingHearing)) {
             if (done != null) done.done(false);
             return;
         }
@@ -1926,6 +1964,13 @@ public class EarshotApp extends Application implements Link.Listener {
 
     // What the pages show. The names match `state` in state.js.
 
+    String widgetStatus() {
+        if (outputs == null || outputs.current() == null) return "Disconnected · Open Sound";
+        String status = link.paused() ? "Controls paused" : link.recovering() && !connected
+                ? "Restoring controls" : "Android audio";
+        return outputs.name() + " · " + status + " ›";
+    }
+
     int audioStatus() {
         if (outputs.current() == null) return R.string.status_disconnected;
         return link.paused() ? R.string.controls_paused : R.string.android_audio;
@@ -2155,6 +2200,8 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("eqGains", gains == null ? new JSONArray("[0,0,0,0,0,0]") : gains);
             state.put("eqCustomGains", orNull(gains("eq_custom")));
             state.put("eqStatus", equalizerStatus);
+            state.put("ambientScene", ambient == null ? 0 : ambient.scene);
+            state.put("ambientError", ambientError);
             state.put("sleepSeconds", (session.remaining(SystemClock.elapsedRealtime()) + 999) / 1000);
             state.put("breakMinutes", breakMinutes());
             state.put("autoSound", rule("auto_sound"));
