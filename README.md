@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test23** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**3.1.0-test24** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,6 +12,14 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## Test24 dock, automatic backups and sound
+
+Install over Test23. Tap a tab or drag across the glass dock. The lens follows your finger and release opens the previewed tab. Drag away vertically to cancel. Motion uses the Android WebView with the supplied recording and [Apple’s Liquid Glass navigation guidance](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass) as references.
+
+**Stats** keeps automatic listening backups in three rotating local slots. Changed history is checked on launch, on leaving the activity and at listening saves roughly 15 minutes apart. **Recover local** offers the newest readable copy for merge. Clearing storage or uninstalling deletes local copies. To keep an independent copy, tap **Choose auto file** once and create a private document. Android must grant continuing access. Earshot updates that file when it saves a changed snapshot. Stop file updates leaves the file in place. Restore it through **Restore**. Backups contain listening history only, in the Test23 format.
+
+**Equalizer → 10-band phone EQ** offers Flat, Music, Movies, Gaming and Podcast plus individual half-decibel adjustments. This layer is off by default and saved per device. It adds to phone EQ within ±6 dB before hearing correction. When the buds handle six-band EQ, the phone layer still processes the signal separately. After enabling a hearing profile, set each ear’s correction strength from 0 to 100%. Hearing tests bypass phone adjustments. Android may block effects on some routes and players. Start at low volume.
 
 ## Test23 listening history
 

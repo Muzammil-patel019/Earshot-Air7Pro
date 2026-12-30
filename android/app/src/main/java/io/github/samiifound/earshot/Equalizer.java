@@ -8,6 +8,7 @@ import java.util.Map;
 /** Applies the curves to everything the phone plays, while the earbuds are connected. */
 final class Equalizer {
     static final int[] POINTS_HZ = Protocol.EQ_HZ.clone();
+    static final int[] TRIM_HZ = {31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
     static final int[] HEARING_HZ = {250, 500, 1000, 2000, 4000, 8000};
     static final Map<String, float[]> PRESETS = new LinkedHashMap<>(); // as EQ_PRESETS in state.js
 
@@ -29,9 +30,10 @@ final class Equalizer {
      * hearing has the gains for the left and the right ear, or is null. Returns "off", "on", or
      * "refused" if this phone doesn't allow it.
      */
-    String apply(float[] gains, float[][] hearing, boolean active) {
+    String apply(float[] gains, float[] trim, float[][] hearing, boolean active) {
         boolean flat = hearing == null;
         for (float gain : gains) flat &= gain == 0;
+        if (trim != null) for (float gain : trim) flat &= gain == 0;
         if (flat || !active) {
             release();
             return refused ? "refused" : "off";
@@ -45,6 +47,7 @@ final class Equalizer {
                 float top = edge(band + 1);
                 float middle = (float) Math.sqrt(edge(band) * top);
                 float gain = gainAt(POINTS_HZ, gains, middle);
+                if (trim != null) gain = Math.max(-6, Math.min(6, gain + gainAt(TRIM_HZ, trim, middle)));
                 for (int ear = 0; ear < CHANNELS; ear++) {
                     float extra = hearing == null ? 0 : gainAt(HEARING_HZ, hearing[ear], middle);
                     effect.setPreEqBandByChannelIndex(

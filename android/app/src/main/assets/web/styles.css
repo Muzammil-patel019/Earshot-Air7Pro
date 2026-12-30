@@ -2732,3 +2732,37 @@ body.other-model #home-stage:after {content:"";height:100px;width:100px;border:1
 #played-name { overflow-wrap: anywhere; margin-top: 8px; }
 #played-day, #played-range, #playback-summary p { margin-top: 8px; }
 #playback-summary .device-shortcuts { display: flex; }
+
+/* The selected lens tracks the finger independently of the page. */
+.bar .nav-item { touch-action: none; }
+.nav-pill { touch-action: none; user-select: none; }
+.nav-pill .nav-glide {
+  transition: translate 330ms cubic-bezier(.21,1.22,.36,1), scale 260ms var(--soft), opacity var(--t-state);
+}
+.nav-pill.scrubbing .nav-glide {
+  transition: scale 160ms var(--soft);
+  scale: 1.23 1.19;
+  background: radial-gradient(ellipse at var(--shine,50%) 0%,#ffffff29,transparent 75%), linear-gradient(155deg,#ffffff47,transparent 65%,#ffffff16),var(--hair);
+  box-shadow: inset 0 0 0 1px var(--edge-lit), inset 0 2px 8px #ffffff28,0 4px 15px #0002;
+}
+.bar .nav-item { transition: scale 150ms var(--soft), color var(--t-state); }
+.bar .scrubbing .nav-item:not(.preview) { color: var(--text-2); }
+.bar .scrubbing .preview { scale: 1.12; color: var(--text); }
+.bar .scrubbing .preview .duo { scale: 1; }
+.bar .scrubbing .preview .b { fill: var(--text); }
+.bar .scrubbing .preview .b-line { stroke: var(--text); }
+.bar .scrubbing .nav-item:not(.preview) .duo { opacity: .72; }
+.bar .scrubbing .preview::after { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill.scrubbing .nav-glide, .bar .scrubbing .preview { scale: 1; }
+}
+
+#phone-panel .row { padding-inline: 0; }
+#trim-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+#trim-presets .pill { padding-inline: 13px; min-height: 38px; }
+#trim-details summary { cursor: pointer; padding: 12px 0; font-weight: 550; }
+.tune-row { display: grid; grid-template-columns: 54px 1fr 55px; align-items: center; gap: 8px; font-size: 13px; }
+.tune-row span { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.tune-row input { min-width: 0; width: 100%; height: 42px; accent-color: var(--signal); }
+#ear-fine { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--hair); }
+#phone-panel p { margin: 6px 0; }

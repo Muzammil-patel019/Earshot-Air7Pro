@@ -259,6 +259,12 @@
                 <button class="btn" id="backup-listening">Back up</button>
                 <button class="btn" id="restore-listening">Restore</button>
               </div>
+              <p class="row-hint" id="automatic-status" aria-live="polite"></p>
+              <div class="device-shortcuts">
+                <button class="btn" id="recover-history">Recover local</button>
+                <button class="btn" id="auto-history">Choose auto file</button>
+              </div>
+              <p class="row-hint">Local copies are removed on uninstall. Choose a separate file once to update it automatically. Stopping updates keeps the file.</p>
               <p class="row-hint">Backups include local listening dates, wear times, device identifiers in coded form and battery usage. Keep the file private.</p>
             </section>
             <section id="charge-history" class="panel rise" style="--i: 2" hidden>
@@ -492,6 +498,26 @@
                 </div>
               </div>
             </div>
+            <section class="panel" id="phone-panel" hidden>
+              <div class="row">
+                <div class="row-text">
+                  <h2 class="row-title">10-band phone EQ</h2>
+                  <div class="row-hint" id="trim-status"></div>
+                </div>
+                <button class="pill-switch" role="switch" id="trim-toggle" aria-label="10-band phone EQ" aria-checked="false"></button>
+              </div>
+              <div class="pills" id="trim-presets" role="group" aria-label="Phone sound presets"></div>
+              <details id="trim-details">
+                <summary>Fine-tune frequencies</summary>
+                <div id="trim-sliders"></div>
+              </details>
+              <p class="row-hint">Adds to your existing EQ on this phone. Phone EQ is limited to ±6 dB before hearing correction. Start at low volume.</p>
+              <div id="ear-fine" hidden>
+                <h2 class="row-title">Hearing profile strength</h2>
+                <p class="row-hint">Reduce the correction separately for each ear. 100% uses your full test result.</p>
+                <div id="ear-sliders"></div>
+              </div>
+            </section>
             <div id="eq-status" class="footnote rise" style="--i: 3"></div>
           </div>
         </section>

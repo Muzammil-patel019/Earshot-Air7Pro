@@ -88,6 +88,8 @@ public class EarshotApp extends Application implements Link.Listener {
     private BluetoothAdapter adapter;
     private TimeLeft timeLeft;
     private ListeningLog listening;
+    HistoryBackup backups;
+    void backupDocument(android.net.Uri uri) { backups.setDocument(uri, listening); }
     private LastSeen lastSeen;
     private Map<String, Integer> touchLock; // while on, the gestures to put back
     private boolean lockChanging;
@@ -284,6 +286,7 @@ public class EarshotApp extends Application implements Link.Listener {
             }
         });
 
+        backups = new HistoryBackup(this, this::changed);
         listening = new ListeningLog(new ListeningLog.Store() {
             @Override
             public String load() {
@@ -293,8 +296,10 @@ public class EarshotApp extends Application implements Link.Listener {
             @Override
             public void save(String text) {
                 saved.edit().putString("listening", text).apply();
+                backups.save(listening, false);
             }
         });
+        backups.save(listening, true);
         updates = new Updates(this, getString(R.string.version), new Runnable() {
             @Override
             public void run() {
@@ -440,6 +445,7 @@ public class EarshotApp extends Application implements Link.Listener {
         } else {
             if (standard()) listening.pause();
             listening.save();
+            backups.save(listening, true);
         }
         scheduleAudio();
         if (open) {
@@ -1096,10 +1102,42 @@ public class EarshotApp extends Application implements Link.Listener {
         }
     };
 
+    private float[] phoneTrim() {
+        float[] values = new float[Equalizer.TRIM_HZ.length];
+        try {
+            JSONArray stored = new JSONArray(saved.getString(pref("phone_trim"), "[]"));
+            for (int i = 0; i < values.length; i++) {
+                double gain = stored.optDouble(i, 0);
+                if (gain >= -6 && gain <= 6) values[i] = (float) gain;
+            }
+        } catch (JSONException ignored) {}
+        return values;
+    }
+
+    private int strength(int ear) {
+        return Math.max(0, Math.min(100, saved.getInt(pref("hearing_strength_" + ear), 100)));
+    }
+
+    boolean tunePhone(int session, JSONArray values, boolean on, int left, int right) {
+        if (session != profileSession || profile == null || testingHearing || values.length() != 10
+                || left < 0 || left > 100 || right < 0 || right > 100) return false;
+        for (int i = 0; i < values.length(); i++) {
+            double gain = values.optDouble(i, Double.NaN);
+            if (!(gain >= -6 && gain <= 6)) return false;
+        }
+        saved.edit().putString(pref("phone_trim"), values.toString()).putBoolean(pref("trim_on"), on)
+                .putInt(pref("hearing_strength_0"), left).putInt(pref("hearing_strength_1"), right).apply();
+        applyEqualizer();
+        changed();
+        return true;
+    }
+
     private void applyEqualizer() {
         boolean plain = testingHearing || isEqOnBuds();
         float[] values = plain ? new float[Equalizer.POINTS_HZ.length] : curve("eq_gains");
-        equalizerStatus = equalizer.apply(values, testingHearing ? null : hearingGains(), connected || standard());
+        equalizerStatus = equalizer.apply(values,
+                !testingHearing && saved.getBoolean(pref("trim_on"), false) ? phoneTrim() : null,
+                testingHearing ? null : hearingGains(), connected || standard());
     }
 
     private void sendCurve(float[] gains, final boolean keep, final Done done) {
@@ -1205,7 +1243,7 @@ public class EarshotApp extends Application implements Link.Listener {
             JSONArray row = profile.optJSONArray(ear == 0 ? "left" : "right");
             if (row == null || row.length() != gains[ear].length) return null;
             for (int i = 0; i < gains[ear].length; i++) {
-                gains[ear][i] = (float) Math.max(0, Math.min(6, row.optDouble(i, 0)));
+                gains[ear][i] = (float) Math.max(0, Math.min(6, row.optDouble(i, 0))) * strength(ear) / 100f;
             }
         }
         return gains;
@@ -1817,6 +1855,7 @@ public class EarshotApp extends Application implements Link.Listener {
 
     void restoreListening(ListeningLog backup) {
         listening.merge(backup);
+        backups.save(listening, true);
         if (server != null) server.tellNews();
         changed();
     }
@@ -1923,6 +1962,9 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("preferredNoise", orNull(connected && model.air()
                     ? saved.getString(link.devicePref("preferred_noise"), null) : null));
             state.put("touchLock", touchLock == null ? JSONObject.NULL : new JSONObject(touchLock));
+            state.put("backupTime", backups.last());
+            state.put("backupExternal", backups.external());
+            state.put("backupFailed", backups.failed());
             state.put("listening", listeningForPages());
             state.put("lastSeen", orNull(lastSeen.get()));
             state.put("mayLocate", lastSeen.mayLocateAlways() ? "always"
@@ -1957,6 +1999,9 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("eqGains", gains == null ? new JSONArray("[0,0,0,0,0,0]") : gains);
             state.put("eqCustomGains", orNull(gains("eq_custom")));
             state.put("eqStatus", equalizerStatus);
+            state.put("phoneTrim", new JSONArray(phoneTrim()));
+            state.put("trimOn", saved.getBoolean(pref("trim_on"), false));
+            state.put("earStrength", new JSONArray(new int[]{strength(0), strength(1)}));
             state.put("eqOnBuds", isEqOnBuds());
             state.put("eqWaiting", isEqOnBuds() && saved.getBoolean(link.devicePref("eq_waiting"), false));
             state.put("hearing", orNull(hearing().optJSONObject("profile")));

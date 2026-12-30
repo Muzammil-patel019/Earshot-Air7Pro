@@ -1,5 +1,17 @@
 # Earshot Pro Android handout
 
+## Test24 build and verification
+
+Earshot-Pro-Test24.apk is 3.1.0-test24, code 37, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `1c98805fcca05a3ace207239decda632cd040851f62bc788fb07e94e704df0b5`. Signer matches Test23. Update directly without clearing storage.
+
+The dock follows the screen recording with an expanding glass highlight and release-to-select gesture in Android WebView. Its translation is independent of scale. Support tap and reduced motion. No iOS runtime is involved.
+
+HistoryBackup stores validated Test23 listening snapshots in three rotating private slots. It checks changed history at listening saves about 15 minutes apart and flushes on app stop. The latest valid local copy can be merged on request. An independent document needs a one-time Android picker grant through Stats → Choose auto file. Do not commit real listening files. Manual export and restore remain available.
+
+Per-profile phone tuning adds 10 gains at 31 Hz to 16 kHz with ±6 dB bounds, four listening presets and Flat. Existing hardware EQ retains six bands. Hearing strength per ear scales the existing correction from 0 to 100%. All phone effects are bypassed during testing. Android can refuse global effects.
+
+Signature, alignment, packaged assets, 331 protocol checks, EQ interpolation, history, upgrade, battery and motion checks passed. The initial build passed 13 simulated UI scenarios. Rechecked dock alignment, dashboard, history and standard audio on the final signed revision. Automatic save throttling, local recovery, document writing and opt-out were tested using simulated Android I/O. Verify touch tracking, persisted file access across restart and audio effects on the physical iQOO.
+
 ## Test24 intake before implementation
 
 Use the supplied dock recording as a motion reference. Add automatic listening backups while preserving manual export and merge. Extend phone EQ, presets and hearing calibration without changing the six-band earbud protocol. Retain package, signing key and Test23 listening format.

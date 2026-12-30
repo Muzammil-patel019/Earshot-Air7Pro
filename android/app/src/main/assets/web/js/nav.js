@@ -33,7 +33,7 @@
     else {
       const slides = glide.classList.contains("is-shown");
       if (!slides) glide.style.transition = "none";
-      glide.style.transform = `translate3d(${spot * 100}%, 0, 0)`;
+      glide.style.translate = `${spot * 100}% 0`;
       void glide.offsetWidth;
       glide.style.transition = "";
       glide.classList.add("is-shown");
@@ -100,12 +100,64 @@
   }
   const hideName = () => name.classList.remove("is-shown");
 
+  // Scrub the glass lens without switching pages until release.
+  const pill = glide.parentElement;
+  let drag = null;
+  const visible = () => inPill.filter(item => !item.hidden);
+  function finishDrag(accept) {
+    if (!drag) return;
+    const { target, moving, id } = drag;
+    drag = null;
+    if (pill.hasPointerCapture(id)) pill.releasePointerCapture(id);
+    if (!moving) return;
+    pill.classList.remove("scrubbing");
+    inPill.forEach(item => item.classList.remove("preview"));
+    if (accept && target && !target.hidden && target.dataset.page !== state.page)
+      navigateTo(target.dataset.page);
+    else select(state.page);
+  }
+  pill.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, count:visible().length};
+  });
+  pill.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const tabs = visible();
+    if (tabs.length !== drag.count) return finishDrag(false);
+    if (!drag.moving && Math.abs(e.clientX - drag.x) < 6) return;
+    if (!drag.moving) {
+      clearTimeout(timer);
+      hideName();
+      held = null;
+      pill.setPointerCapture(e.pointerId);
+      drag.moving = true;
+      pill.classList.add("scrubbing");
+      glide.classList.add("is-shown");
+    }
+    // Measure the unscaled track, not a tab that may be growing under the finger.
+    const rect = pill.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(pill).paddingLeft);
+    const width = (rect.width-2*pad)/tabs.length;
+    const offset = Math.max(0, Math.min(tabs.length-1, (e.clientX-rect.left-pad)/width-.5));
+    const light = Math.max(10, Math.min(90, 50 + (offset - Math.round(offset))*80));
+    glide.style.setProperty("--shine", light + "%");
+    drag.target = tabs[Math.round(offset)];
+    tabs.forEach(item => item.classList.toggle("preview", item === drag.target));
+    glide.style.translate = `${(prefersReducedMotion() ? Math.round(offset) : offset)*100}% 0`;
+  });
+  pill.addEventListener("pointerup", e => {
+    if (drag?.id === e.pointerId) finishDrag(Math.abs(e.clientY - drag.y) < 85 && visible().length === drag.count);
+  });
+  for (const type of ["pointercancel","lostpointercapture"]) pill.addEventListener(type, e => {
+    if (drag?.id === e.pointerId && (type === "pointercancel" || e.target === pill)) finishDrag(false);
+  });
+  window.addEventListener("blur", () => finishDrag(false));
   items.forEach((item) => {
     item.addEventListener("pointerdown", () => {
       clearTimeout(timer);
       held = null;
       hideName();
-      timer = setTimeout(() => showName(item), HOLD);
+      if (!item.closest(".nav-pill")) timer = setTimeout(() => showName(item), HOLD);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((type) =>
       item.addEventListener(type, () => {

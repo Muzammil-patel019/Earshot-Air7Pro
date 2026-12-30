@@ -506,6 +506,20 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "set_touch_lock":
                 app.setTouchLock(arguments.getBoolean(0), done);
                 return;
+            case "auto_history":
+                if (app.backups.external()) app.backupDocument(null);
+                else {
+                    Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                            .putExtra(Intent.EXTRA_TITLE, "Earshot-auto.txt");
+                    try { startActivityForResult(create, AUTO_HISTORY); }
+                    catch (RuntimeException e) { historyMessage("File picker unavailable"); }
+                }
+                break;
+            case "recover_history":
+                app.backups.latest(this::confirmHistory);
+                break;
             case "backup_listening":
             case "restore_listening":
                 pickHistory(method.equals("backup_listening"));
@@ -561,6 +575,10 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "stop_hearing_test":
                 app.testHearing(false);
                 break;
+            case "phone_tuning":
+                done.done(app.tunePhone(arguments.getInt(0), arguments.getJSONArray(1),
+                        arguments.getBoolean(2), arguments.getInt(3), arguments.getInt(4)));
+                return;
             case "set_hearing":
                 app.setHearing(arguments.optJSONObject(0), arguments.getBoolean(1));
                 break;
@@ -720,7 +738,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                 });
     }
 
-    private static final int SAVE_HISTORY = 51, READ_HISTORY = 52;
+    private static final int SAVE_HISTORY = 51, READ_HISTORY = 52, AUTO_HISTORY = 53;
 
     private void pickHistory(boolean save) {
         Intent intent = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
@@ -739,9 +757,17 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if ((request != SAVE_HISTORY && request != READ_HISTORY) || result != RESULT_OK || data == null) return;
+        if ((request != SAVE_HISTORY && request != READ_HISTORY && request != AUTO_HISTORY) || result != RESULT_OK || data == null) return;
         Uri uri = data.getData();
         if (uri == null || !"content".equals(uri.getScheme())) return;
+        if (request == AUTO_HISTORY) {
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                app.backupDocument(uri);
+                historyMessage("Automatic file selected");
+            } catch (SecurityException e) { historyMessage("Choose a folder that allows ongoing access"); }
+            return;
+        }
         String snapshot = request == SAVE_HISTORY ? app.backupListening() : null;
         new Thread(() -> {
             try {
@@ -761,21 +787,24 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                     }
                 }
                 ListeningLog backup = ListeningLog.parseBackup(bytes.toString("UTF-8"));
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    new android.app.AlertDialog.Builder(this).setTitle("Merge listening history?")
-                            .setMessage("Existing days are kept. For overlapping playback totals, the higher value in each mode wins.")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Merge", (dialog, which) -> {
-                                app.restoreListening(backup);
-                                historyMessage("Listening history merged");
-                            }).show();
-                });
+                runOnUiThread(() -> confirmHistory(backup));
             } catch (IOException | RuntimeException error) {
                 runOnUiThread(() -> historyMessage(snapshot == null
                         ? "Cannot read this Earshot backup. History unchanged." : "Could not save history"));
             }
         }, "EarshotHistory").start();
+    }
+
+    private void confirmHistory(ListeningLog backup) {
+        if (isFinishing() || isDestroyed()) return;
+        if (backup == null) { historyMessage("No readable automatic backup yet"); return; }
+        new android.app.AlertDialog.Builder(this).setTitle("Merge listening history?")
+                .setMessage("Existing days are kept. For overlapping playback totals, the higher value in each mode wins.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Merge", (dialog, which) -> {
+                    app.restoreListening(backup);
+                    historyMessage("Listening history merged");
+                }).show();
     }
 
     private void open(Intent intent) {

@@ -201,6 +201,12 @@
   function renderListening() {
     if (state.page !== "listening") return;
     renderHistory();
+    $("automatic-status").textContent = state.backupFailed
+      ? "Automatic backup failed. Check storage or choose a new file."
+      : state.backupTime ? "Local backup · " + new Date(state.backupTime).toLocaleString()
+      : "Automatic backup starts when listening history is recorded.";
+    $("auto-history").textContent = state.backupExternal ? "Stop file updates" : "Choose auto file";
+    $("recover-history").disabled = !state.backupTime;
     const several = state.listening.devices.length > 1;
     if (!several) device = "all";
     $("device-segmented").hidden = !several;
@@ -253,6 +259,8 @@
       : "Appears once you've used about 15% of a charge while listening.";
   }
 
+  $("auto-history").onclick = () => api()?.auto_history();
+  $("recover-history").onclick = () => api()?.recover_history();
   $("backup-listening").onclick = () => api()?.backup_listening();
   $("restore-listening").onclick = () => api()?.restore_listening();
   document.querySelectorAll("#listen-segmented .segmented-btn").forEach((btn) => {

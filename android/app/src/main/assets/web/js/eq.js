@@ -190,7 +190,7 @@
     if (state.eqOnBuds) {
       $("eq-status").textContent = state.eqWaiting
         ? "Your buds get this curve the next time they connect."
-        : "On your buds. This phone leaves the sound alone.";
+        : "Six-band EQ on your buds. Phone adjustments apply separately.";
       return;
     }
     $("eq-status").textContent =
@@ -285,7 +285,79 @@
     };
   }
 
+  const tones = {
+    Flat:    [0,0,0,0,0,0,0,0,0,0],
+    Music:   [2,2,1,0,-1,0,1,1,2,1],
+    Movies:  [3,2,1,-1,-1,1,2,2,0,0],
+    Gaming:  [-3,-2,-1,0,0,1,3,2,1,0],
+    Podcast: [-4,-3,-1,0,1,2,2,1,-1,-2],
+  };
+  let trim = [...tones.Flat], ears = [100,100], enabled = false, session;
+  async function sendTrim() {
+    const current = session;
+    paintTrim();
+    if (!await api()?.phone_tuning(current, trim, enabled, ...ears) && current === session) {
+      renderTrim();
+      app.showToast("Check your connection and try again.");
+    }
+  }
+  function slider(group, name, index, hearing) {
+    const row = document.createElement("label");
+    row.className = "tune-row";
+    const range = document.createElement("input"), value = document.createElement("span");
+    Object.assign(range, {type:"range", min:hearing ? 0 : -6, max:hearing ? 100 : 6, step:hearing ? 5 : .5});
+    range.setAttribute("aria-label", name);
+    const show = () => value.textContent = range.value + (hearing ? "%" : " dB");
+    range.oninput = show;
+    range.onchange = () => {
+      (hearing ? ears : trim)[index] = Number(range.value);
+      if (!hearing) enabled = true;
+      sendTrim();
+    };
+    row.append(name, range, value);
+    $(group).append(row);
+    return () => {
+      if (!range.matches(":active")) range.value = (hearing ? ears : trim)[index];
+      show();
+    };
+  }
+  const tunes = ["31 Hz","63 Hz","125 Hz","250 Hz","500 Hz","1 kHz","2 kHz","4 kHz","8 kHz","16 kHz"]
+    .map((name,i) => slider("trim-sliders",name,i,false));
+  const levels = ["Left","Right"].map((name,i) => slider("ear-sliders",name,i,true));
+  for (const [name, values] of Object.entries(tones)) {
+    const button = document.createElement("button");
+    button.className = "pill";
+    button.textContent = name;
+    button.onclick = () => { trim = [...values]; enabled = true; sendTrim(); };
+    $("trim-presets").append(button);
+  }
+  $("trim-toggle").onclick = () => { enabled = !enabled; sendTrim(); };
+  function paintTrim() {
+    app.setSwitch("trim-toggle",enabled);
+    [...$("trim-presets").children].forEach(button => {
+      const matches = tones[button.textContent].every((v,i) => v === trim[i]);
+      button.classList.toggle("active", matches && enabled);
+      button.setAttribute("aria-pressed", String(matches && enabled));
+    });
+    [...tunes,...levels].forEach(paint => paint());
+    $("ear-fine").hidden = !(state.hearing && state.hearingOn);
+    $("trim-status").textContent = state.eqStatus === "refused" ? "Android blocked phone effects."
+      : !enabled ? "Off · Adjust a band or choose a preset"
+      : trim.every(v => !v) ? "Flat · No extra adjustment"
+      : state.eqStatus === "on" ? "Active on this phone" : "Saved for this device";
+  }
+  function renderTrim() {
+    $("phone-panel").hidden = !state.connected || !state.phoneTrim;
+    if ($("phone-panel").hidden) return;
+    session = state.profileSession;
+    trim = [...state.phoneTrim];
+    ears = [...state.earStrength];
+    enabled = !!state.trimOn;
+    paintTrim();
+  }
+
   function renderEqualizer() {
+    renderTrim();
     renderMemories();
     renderStatus();
     renderPlace();

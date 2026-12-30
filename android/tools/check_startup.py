@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("dashboard", "history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
+SCENARIOS = ("dock", "dashboard", "history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
 
 
 def exercise(browser, apk, scenario):
@@ -182,6 +182,12 @@ def exercise(browser, apk, scenario):
         page.locator('#listen-segmented [data-days="30"]').click()
         assert page.locator("#listen-range").inner_text() == "30 days"
         assert page.locator("#listen-time").inner_text() == "2m"
+        page.evaluate("__budsUpdate({backupTime:Date.now(),backupExternal:true})")
+        assert "Local backup" in page.locator("#automatic-status").inner_text()
+        assert page.locator("#auto-history").inner_text() == "Stop file updates"
+        for action in ("auto", "recover"):
+            page.locator("#" + action + "-history").click(timeout=6000)
+            assert page.evaluate("lastCall") == action + "_history"
         for action in ("backup", "restore"):
             page.locator("#" + action + "-listening").click(timeout=6000)
             assert page.evaluate("lastCall") == action + "_listening"
@@ -279,6 +285,35 @@ def exercise(browser, apk, scenario):
         page.evaluate('__budsUpdate({mediaVolume:7})')
         page.locator("#media-panel").wait_for(state="visible", timeout=9000)
         assert page.locator("#topbar-status-text").inner_text() == "Android audio"
+    if scenario == "dock":
+        page.evaluate("""__budsUpdate({connected:true,standard:false,vendor:true,hasAnc:true,
+            profileSession:24,productId:0x064c12,airControls:true,connectionCard:false,missing:null,
+            outputId:4,phoneTrim:Array(10).fill(0),earStrength:[100,100],hearingOn:true,
+            hearing:{left:Array(6).fill(1),right:Array(6).fill(2)},trimOn:false})""")
+        home = page.locator(".nav-home").bounding_box()
+        eq = page.locator('.nav-pill [data-page="equalizer"]').bounding_box()
+        y = home["y"] + 24
+        page.mouse.move(home["x"] + home["width"]/2, y)
+        page.mouse.down()
+        page.mouse.move(eq["x"] + eq["width"]/2, y, steps=6)
+        lens = page.locator("#nav-glide").bounding_box()
+        assert abs(lens["x"]+lens["width"]/2-eq["x"]-eq["width"]/2)<2
+        assert page.locator(".scrubbing .preview").get_attribute("data-page") == "equalizer"
+        assert page.locator("#page-home").is_visible()
+        page.mouse.up()
+        expect(page.locator("#page-equalizer")).to_be_visible()
+        page.locator("#trim-presets button",has_text="Gaming").click(timeout=6000)
+        assert page.evaluate("lastCall") == "phone_tuning"
+        assert page.evaluate("lastArgs") == [24,[-3,-2,-1,0,0,1,3,2,1,0],True,100,100]
+        page.locator("#trim-details summary").click(timeout=5000)
+        assert page.locator("#trim-sliders input").count() == 10
+        page.locator("#trim-sliders input").first.press("ArrowRight")
+        assert page.evaluate("lastArgs[1][0]") == -2.5
+        page.locator("#ear-sliders input").first.press("ArrowLeft")
+        assert page.evaluate("lastArgs.slice(-2)") == [95,100]
+        page.evaluate("__budsUpdate({eqStatus:'refused'})")
+        assert "blocked" in page.locator("#trim-status").inner_text()
+        page.evaluate("BudsApp.navigateTo('home')")
     if scenario == "dashboard":
         page.set_viewport_size({"width": 320, "height": 720})
         page.evaluate("""__budsUpdate({missing:null, connected:true, standard:true, vendor:false,
