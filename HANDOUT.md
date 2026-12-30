@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test27 intake before implementation
+
+Implement Silk Loop and Sound Wave with a persistent choice, offline ambient sounds and control link recovery. Preserve the Test26 signer, package, saved data and disconnect sequence.
+
 ## Test26 build and verification
 
 Earshot-Pro-Test26.apk is 3.1.0-test26, code 39, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `1fc94d2a252f849478c6f7a319e58cd373fd0148ff731342d0ef809041a46cac`. Install directly over Test25. Signature and alignment verified, certificate matches Test25. No storage or Bluetooth protocol changes.
