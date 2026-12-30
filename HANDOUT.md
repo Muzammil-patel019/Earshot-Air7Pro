@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## 4.0 Beta 1 intake before implementation
+
+One update over Test27. Preserve its signing identity, data and controls. Combine independent battery estimates, Bluetooth recovery, background ambient mixing, offline translation models, scheduled profiles, portable settings and history backup, widgets and motion optimizations. Verify the combined APK and distinguish simulated checks from on-device tests.
+
 ## Test27 build and verification
 
 Earshot-Pro-Test27.apk is version 3.1.0-test27, code 40, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `5697f4b609195eb829c98a593271f79deeda7bc9d771ed9794e39e91b4ecc1a5`. Signature, same signer as Test26, package and alignment verified. Install over Test26 without clearing data.
