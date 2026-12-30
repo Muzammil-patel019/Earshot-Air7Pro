@@ -1,5 +1,13 @@
 # Earshot Pro Android handout
 
+## Test22 build and verification
+
+Earshot-Pro-Test22.apk is 3.1.0-test22, code 35, package `io.github.muzammilpatel.air7pro.test7`. Certificate matches Test21. APK SHA-256 is `7db4de1d00388c9e6cd2e806b874f765a811f4353ac1a470ce2e3fe337d08afd`.
+
+A single labelled dock adapts to four or five tabs. Home belongs inside nav-pill so the glide index counts Home. The Air 7 Pro product ID 064C12 gets its own render proportions. The green finish palette applies to all profiles using Racing Green. No new meshes or measured product dimensions. My devices shows per-component meters only for labelled vendor readings. No changes to Android Bluetooth code.
+
+APK alignment and signature passed. Compact dashboard checks cover four and five tabs, navigation highlight position, zero and missing battery levels. Checked WebGL Home, My devices and Colour visually using simulated readings. Test on an actual iQOO for WebView blur and GPU performance. Preserve the previous connection test procedure.
+
 ## Test22 intake before implementation
 
 Preserve Test21 Bluetooth behaviour and signing identity. Bring the bottom navigation together into one translucent labelled dock, refine the Racing Green render against the supplied reference, and improve device cards without inventing battery values. Check compact layouts and reduced motion.

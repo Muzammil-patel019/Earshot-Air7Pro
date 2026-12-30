@@ -134,7 +134,7 @@
     header.append(open);
     const battery = node("span", "device-battery");
     battery.id = "device-battery";
-    label.append(battery);
+    card.append(battery);
     if (state.hasAnc && state.connected && !state.standard) card.append(quickModes());
     const shortcuts = node("div", "device-shortcuts");
     const controls = !$("nav-controls").hidden;
@@ -173,11 +173,25 @@
       app.renderDeviceModes();
     }
     if ($("device-battery")) {
-      const parts = [["L",s.battery?.left],["R",s.battery?.right],["Case",s.battery?.case]]
-        .filter(([,pct]) => pct != null).map(([name,pct]) => name + " " + pct + "%");
-      const battery = s.vendor && parts.length ? parts.join(" · ") : s.standardBattery;
-      $("device-battery").hidden = !battery;
-      $("device-battery").textContent = battery || "";
+      const battery = $("device-battery");
+      const parts = s.vendor ? [["Left",s.battery?.left],["Right",s.battery?.right],["Case",s.battery?.case]]
+        .filter(([,pct]) => Number.isFinite(pct) && pct >= 0 && pct <= 100) : [];
+      const summary = parts.length ? "" : s.standardBattery || "";
+      const key = JSON.stringify([parts, summary]);
+      if (battery.dataset.readings !== key) {
+        battery.dataset.readings = key;
+        battery.hidden = !parts.length && !summary;
+        battery.textContent = summary;
+        for (const [name, pct] of parts) {
+          const cell = node("span", "device-level");
+          const meter = node("span", "device-track");
+          meter.setAttribute("aria-hidden", "true");
+          meter.style.setProperty("--charge", pct + "%");
+          if (pct <= 15) meter.classList.add("low");
+          cell.append(node("span", "", name), node("strong", "", pct + "%"), meter);
+          battery.append(cell);
+        }
+      }
     }
     const issue = s.missing !== "pairing" && app.MISSING[s.missing];
     $("device-message").hidden = !issue && !!(outputs.length || saved.length);

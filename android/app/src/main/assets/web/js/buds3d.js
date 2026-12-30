@@ -57,8 +57,8 @@
     },
     green: {
       paint: [
-        [0.022, 0.245, 0.228], [0.004, 0.005, 0.008], [0.013, 0.015, 0.018],
-        [0.024, 0.19, 0.172], [0.27, 0.64, 0.55], [0.014, 0.098, 0.102], [0.104, 0.098, 0.088],
+        [0.076, 0.277, 0.210], [0.003, 0.003, 0.003], [0.009, 0.009, 0.010],
+        [0.076, 0.29, 0.209], [0.36, 0.69, 0.54], [0.038, 0.135, 0.093], [0.048, 0.046, 0.041],
       ],
     },
   };
@@ -422,6 +422,8 @@
   let count = 0;
   // Approximate silhouettes from shared meshes. Preserve hinge and dock centres.
   const shapes = {
+    // Air 7 Pro reference has a shallower case and more upright stems.
+    0x064c12: { bud:[.98,.96,1.025], box:[1,1,.89], upright:true },
     0x066812: { bud:[1.04,1,.94], box:[1.04,1,1] },
     0x064812: { bud:[.95,.97,1.02], box:[.97,1,1] },
     base: { bud:[1,1,1], box:[1,1,1] },
@@ -566,7 +568,10 @@
         const place = mix3(over, [b.x, 0, b.z], near);
         const yaw = -42 * b.sign * (1 - out) + (b.yaw + b.spin + now.px * 24 + b.press * b.sign * 5) * out;
         const pitch = mix(-90, b.pitch + now.py * 12 + b.press * 5 - tilt, out);
-        const own = rotation(yaw * DEG, pitch * DEG, b.lean * out * DEG);
+        // Ease into the display pose only after clearing the charging wells.
+        const upright = shape.upright && caseScale ? out * (1 - near) : 0;
+        const own = rotation((yaw + upright * b.sign * 12) * DEG, pitch * DEG,
+          b.lean * out * (1 - .9 * upright) * DEG);
         const swing = rotation(DOCK.swing * b.sign * (1 - out) * DEG, 0, 0);
         gl.uniform2fv(kit.at.taps, b.taps);
         gl.uniform1f(kit.at.held, b.held);

@@ -269,6 +269,7 @@ def exercise(browser, apk, scenario):
             outputs:[{id:8, name:"realme Buds Air 7 Pro", kind:"air7pro", transport:"A2DP"},
                      {id:9, name:"iQOO TWS 1e", kind:"buds", transport:"A2DP"}],
             pairedOutputs:[{key:7, name:"Speaker <b>office</b>", kind:"speaker"}]})""")
+        assert page.locator(".nav-pill .nav-item:visible").count() == 4
         assert page.locator("#monitor-audio").inner_text() == "Audio connected"
         assert page.locator("#monitor-controls").inner_text() == "Retrying controls"
         assert page.locator(".monitor-chip").count() == 2
@@ -280,7 +281,24 @@ def exercise(browser, apk, scenario):
         assert page.evaluate("[lastCall,lastArgs]") == ["connect_paired", [7]]
         page.evaluate("__budsUpdate({controlsPaused:true})")
         assert page.locator("#monitor-controls").inner_text() == "Controls paused"
-        page.evaluate("__budsUpdate({connected:false,outputId:-1,outputs:[],pairedOutputs:[]})")
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""__budsUpdate({standard:false,vendor:true,hasAnc:true,airControls:true,
+            connectionCard:false,controlsPaused:false,controlRecovery:false,productId:0x064c12,
+            battery:{left:0,right:78,case:null}})""")
+        assert page.locator(".nav-pill .nav-item:visible").count() == 5
+        assert page.locator(".device-level strong").all_text_contents() == ["0%", "78%"]
+        assert page.locator(".device-track.low").count() == 1
+        for tab in ("device_controls", "equalizer", "home"):
+            item = page.locator('.nav-pill [data-page="' + tab + '"]')
+            item.click(timeout=5000)
+            assert item.get_attribute("aria-current") == "page"
+            assert item.evaluate("""b => {
+                const rect = b.getBoundingClientRect();
+                const slider = document.getElementById("nav-glide").getBoundingClientRect();
+                return Math.abs(rect.x-slider.x)<1 && rect.width>=44 && rect.height>=44;
+            }""")
+        page.evaluate("__budsUpdate({connected:false,vendor:false,hasAnc:false,outputId:-1,outputs:[],pairedOutputs:[]})")
+        assert page.locator(".device-level").count() == 0
         assert page.locator("#monitor-others").is_hidden()
         assert page.locator("#monitor-audio").inner_text() == "Audio offline"
         page.locator("#monitor-summary").click(timeout=5000)

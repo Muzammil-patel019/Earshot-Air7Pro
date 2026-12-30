@@ -72,7 +72,7 @@
     $("sec-anc").hidden=$("device-effects").hidden=!verified;
     const controls = verified && (s.airControls || s.inEar!=null || s.findPhone!=null || s.autoAnswer!=null);
     $("nav-controls").hidden=!controls;
-    $("nav-glide").style.setProperty("--items",controls ? 4 : 3);
+    $("nav-glide").style.setProperty("--items",controls ? 5 : 4);
     $("battery-read").disabled=!!s.readingBattery;
     const reported = [["L",s.battery?.left],["R",s.battery?.right],["Case",s.battery?.case]].filter(([,pct])=>pct!=null);
     $("media-battery").textContent=s.readingBattery ? "Checking…" : (s.vendor && reported.length ? reported.map(([part,pct])=>part+" "+pct+"%").join(" · ") : s.standardBattery || "Requires Bluetooth Battery Service");
