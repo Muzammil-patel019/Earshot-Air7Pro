@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test21 intake before implementation
+
+Keep the Test20 signer and recovery pacing. Separate Android audio and control status on Home, surface paired and connected outputs, remember explicit monitor selection and preserve retry limits through brief same-address route gaps. Check for false separation alerts. No physical Test20 report is available yet.
+
 ## Test20 build and verification
 
 Earshot-Pro-Test20.apk is version 3.1.0-test20, code 33. Package `io.github.muzammilpatel.air7pro.test7` and signer match Test19. Install over Test19 without clearing data. APK SHA-256 is `b9415820eb8eab830f86837583a578f09a3eed42a04571f7d6712bf1109ffbd6`.
