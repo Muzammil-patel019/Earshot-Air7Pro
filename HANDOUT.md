@@ -2,6 +2,8 @@
 
 ## Test27 intake before implementation
 
+Roadmap clarification adds translation and enhanced widgets alongside MindFlow.
+
 Implement Silk Loop and Sound Wave with a persistent choice, offline ambient sounds and control link recovery. Preserve the Test26 signer, package, saved data and disconnect sequence.
 
 ## Test26 build and verification
