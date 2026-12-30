@@ -77,16 +77,49 @@
       b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   };
 
+  async function monitorOutput(row) {
+    if (!await api()?.output_select(row.id)) {
+      app.showToast("Device unavailable. Check Bluetooth and try again.");
+      api()?.refresh_outputs();
+    }
+  }
+
+  async function connectPair(row) {
+    if (!await api()?.connect_paired(row.key)) {
+      app.showToast("Refresh the list and try again.");
+      api()?.refresh_outputs();
+    }
+  }
+
+  function dashboard(outputs, saved) {
+    const active = state.connected && state.outputId >= 0;
+    const audio = $("monitor-audio"), controls = $("monitor-controls");
+    audio.textContent = active ? "Audio connected" : "Audio offline";
+    audio.classList.toggle("live", !!active);
+    const ready = active && state.vendor && !state.standard;
+    controls.classList.toggle("live", !!ready);
+    controls.textContent = !active ? "Controls offline" : ready ? "Controls ready"
+      : state.controlsPaused ? "Controls paused" : state.controlRecovery ? "Retrying controls"
+      : app.checkingProfile ? "Checking controls" : "Media only";
+    $("monitor-count").textContent = (outputs.length + saved.length || "Add") + " ›";
+    $("monitor-count").setAttribute("aria-label", "My devices, " + (outputs.length + saved.length));
+    const strip = $("monitor-others");
+    const chip = (row, paired) => {
+      const b = action("monitor-chip", null, () => paired ? connectPair(row) : monitorOutput(row));
+      b.append(thumbnail(row.kind), node("span", "", row.name),
+        node("small", "", paired ? "Connect" : "Monitor"));
+      return b;
+    };
+    strip.replaceChildren(...outputs.filter(r => r.id !== state.outputId).map(r => chip(r, false)),
+      ...saved.map(r => chip(r, true)));
+    strip.hidden = !strip.childElementCount;
+  }
+
   function connectedCard(row) {
     const current = row.id === state.outputId;
     const card = node("article", "panel device-card" + (current ? " selected" : ""));
-    const header = action("device-heading", null, async () => {
-      if (current) return app.navigateTo("home");
-      if (!await api()?.output_select(row.id)) {
-        app.showToast("Device unavailable. Check Bluetooth and try again.");
-        api()?.refresh_outputs();
-      }
-    });
+    const header = action("device-heading", null, () =>
+      current ? app.navigateTo("home") : monitorOutput(row));
     const label = node("span", "row-text");
     label.append(node("span", "row-title", row.name),
       node("span", "row-hint", (current ? "Monitoring" : "Connected") + " · " + row.transport));
@@ -119,12 +152,7 @@
   }
 
   function pairedRow(row) {
-    const button = action("row", null, async () => {
-      if (!await api()?.connect_paired(row.key)) {
-        app.showToast("Refresh the list and try again.");
-        api()?.refresh_outputs();
-      }
-    });
+    const button = action("row", null, () => connectPair(row));
     button.append(thumbnail(row.kind), node("span", "row-title", row.name), node("span", "btn", "Connect"));
     return button;
   }
@@ -133,9 +161,10 @@
   app.renderDevices = () => {
     const s = state, outputs = s.outputs || [], saved = s.pairedOutputs || [];
     const signature = JSON.stringify([outputs, saved, s.outputId, s.hasAnc, s.connected,
-      s.standard, s.airControls, s.outputName, $("nav-controls").hidden, s.budColor]);
+      s.standard, s.vendor, s.controlRecovery, s.controlsPaused, app.checkingProfile, s.airControls, s.outputName, $("nav-controls").hidden, s.budColor]);
     // Keep the focused control in place during battery and ANC updates.
     if (signature !== previous) {
+      dashboard(outputs, saved);
       $("device-count").textContent = outputs.length + " connected" + (saved.length ? " · " + saved.length + " more paired" : "");
       $("device-cards").replaceChildren(...outputs.map(connectedCard));
       $("paired-cards").replaceChildren(...saved.map(pairedRow));

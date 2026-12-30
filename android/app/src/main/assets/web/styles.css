@@ -2624,3 +2624,47 @@ body.other-model #home-stage:after {content:"";height:100px;width:100px;border:1
 #charge-plot #charge-marker { stroke:var(--text-2); stroke-dasharray:3 3; stroke-width:1; }
 .charge-axis { font-size:12px; color:var(--text-2); }
 #charge-position { width:100%; accent-color:var(--signal); height:38px; }
+
+/* Home keeps the audio route separate from earbud controls. */
+#monitor {
+  border-radius: 23px;
+  background: linear-gradient(115deg, #69c9af0d, transparent 65%), var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+#monitor-summary, .monitor-chip, #monitor-others {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#monitor-summary {
+  width: 100%;
+  justify-content: space-between;
+  padding: 0 14px;
+  min-height: 46px;
+  color: var(--text-2);
+  font-size: clamp(11px, 3.2vw, 13px);
+}
+#monitor-summary span:not(:last-child)::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 5px 2px 0;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+#monitor-summary span.live::before { background: var(--live); }
+#monitor-count { color: var(--signal-text); font-weight: 600; white-space: nowrap; }
+#monitor-others { overflow-x: auto; padding: 0 10px 10px; scrollbar-width: none; }
+#monitor-others[hidden] { display: none; }
+.monitor-chip {
+  flex: none;
+  padding: 6px 13px 6px 8px;
+  min-height: 44px;
+  border-radius: 24px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.monitor-chip span { max-width: 42vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.monitor-chip small { color: var(--signal-text); font-size: 12px; }
+.monitor-chip .device-art { width: 28px; height: 28px; padding: 4px; }

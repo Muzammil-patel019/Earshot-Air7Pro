@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test20** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**3.1.0-test21** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,6 +12,12 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## Test21 device dashboard
+
+Install over Test20. Home shows Android audio and earbud controls separately. Tap the status row to open My devices. Swipe the row of other devices to find more. **Monitor** selects a connected output for Earshot. **Connect** opens Android Bluetooth settings for a paired device. Android still controls playback routing. The last explicit monitoring preference stays on this phone when a Bluetooth address can be resolved. If the preferred device is absent, Earshot monitors an available output.
+
+A brief media port removal no longer cancels the retry delay or pause when the same visible Bluetooth address returns within five seconds. Losing only the control socket no longer records a last-seen location or schedules an away alert.
 
 ## Test20 Bluetooth recovery
 

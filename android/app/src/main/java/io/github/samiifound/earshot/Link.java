@@ -95,14 +95,30 @@ final class Link {
         return true;
     }
 
+    private String interruptedRoute;
+    private long removedAt, retryAt;
+
     synchronized void route(android.media.AudioDeviceInfo next) {
         note(suspended ? "released for companion" : next == null ? "media route removed" : "media route selected");
+        // Some Android devices remove the media port briefly during renegotiation.
+        // Close the socket immediately, but retain the retry budget for that pair.
+        long now = System.nanoTime();
+        boolean gap = !suspended && next == null && output != null;
+        boolean resume = !suspended && next != null && interruptedRoute != null
+                && now - removedAt <= TimeUnit.SECONDS.toNanos(5)
+                && interruptedRoute.equals(AudioOutputs.usableAddress(next));
+        interruptedRoute = gap ? AudioOutputs.usableAddress(output) : null;
+        removedAt = now;
         routeGeneration++;
         output = next;
         rest();
         drop();
-        shortDrops = 0;
-        paused = false;
+        if (resume) note("same route restored, retaining retry budget");
+        else if (interruptedRoute == null) {
+            attempts = shortDrops = 0;
+            retryAt = 0;
+            paused = false;
+        }
     }
     String devicePref(String key) { return key + "_" + (address==null ? "none" : address); }
     private volatile String address;
@@ -159,7 +175,8 @@ final class Link {
     synchronized void wake() {
         if (connected || suspended || paused || (next != null && !next.isDone())) return;
         if (attempts >= RETRY_SECONDS.length) attempts = 0;
-        schedule(0);
+        long remaining = retryAt == 0 ? 0 : retryAt - System.nanoTime();
+        schedule(Math.max(0, remaining));
     }
 
     synchronized void restart() {
@@ -169,6 +186,7 @@ final class Link {
             shortDrops = 1; // still use slow discovery
         }
         attempts = 0;
+        retryAt = 0;
         schedule(0);
     }
 
@@ -177,21 +195,23 @@ final class Link {
         int wait = RETRY_SECONDS[Math.min(attempts, RETRY_SECONDS.length - 1)];
         attempts++;
         note("retry in " + wait + "s");
-        schedule(wait);
+        long delay = TimeUnit.SECONDS.toNanos(wait);
+        retryAt = System.nanoTime() + delay;
+        schedule(delay);
     }
 
     synchronized void rest() {
         if (next != null) next.cancel(false);
     }
 
-    private synchronized void schedule(int seconds) {
+    private synchronized void schedule(long nanos) {
         if (next != null) next.cancel(false);
         next = worker.schedule(new Runnable() {
             @Override
             public void run() {
                 attempt();
             }
-        }, seconds, TimeUnit.SECONDS);
+        }, nanos, TimeUnit.NANOSECONDS);
     }
 
     private void attempt() {

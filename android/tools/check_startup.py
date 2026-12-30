@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
+SCENARIOS = ("dashboard", "history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
 
 
 def exercise(browser, apk, scenario):
@@ -262,6 +262,30 @@ def exercise(browser, apk, scenario):
         page.evaluate('__budsUpdate({mediaVolume:7})')
         page.locator("#media-panel").wait_for(state="visible", timeout=9000)
         assert page.locator("#topbar-status-text").inner_text() == "Android audio"
+    if scenario == "dashboard":
+        page.set_viewport_size({"width": 320, "height": 720})
+        page.evaluate("""__budsUpdate({missing:null, connected:true, standard:true, vendor:false,
+            candidate:true, controlRecovery:true, outputId:8, outputName:"realme Buds Air 7 Pro",
+            outputs:[{id:8, name:"realme Buds Air 7 Pro", kind:"air7pro", transport:"A2DP"},
+                     {id:9, name:"iQOO TWS 1e", kind:"buds", transport:"A2DP"}],
+            pairedOutputs:[{key:7, name:"Speaker <b>office</b>", kind:"speaker"}]})""")
+        assert page.locator("#monitor-audio").inner_text() == "Audio connected"
+        assert page.locator("#monitor-controls").inner_text() == "Retrying controls"
+        assert page.locator(".monitor-chip").count() == 2
+        assert page.locator("#monitor").evaluate("el => el.getBoundingClientRect().right <= innerWidth")
+        assert page.locator(".monitor-chip b").count() == 0
+        page.locator(".monitor-chip").first.click(timeout=5000)
+        assert page.evaluate("[lastCall,lastArgs]") == ["output_select", [9]]
+        page.locator(".monitor-chip").last.click(timeout=5000)
+        assert page.evaluate("[lastCall,lastArgs]") == ["connect_paired", [7]]
+        page.evaluate("__budsUpdate({controlsPaused:true})")
+        assert page.locator("#monitor-controls").inner_text() == "Controls paused"
+        page.evaluate("__budsUpdate({connected:false,outputId:-1,outputs:[],pairedOutputs:[]})")
+        assert page.locator("#monitor-others").is_hidden()
+        assert page.locator("#monitor-audio").inner_text() == "Audio offline"
+        page.locator("#monitor-summary").click(timeout=5000)
+        assert page.locator("#page-devices").is_visible()
+        page.evaluate("BudsApp.navigateTo('home')")
     if scenario == "reconnect":
         for verified in (True, False, True):
             page.evaluate("""verified => window.__budsUpdate({
@@ -277,6 +301,7 @@ def exercise(browser, apk, scenario):
                 page.locator("#connection-close").click()
             assert page.locator("#topbar-status-text").inner_text() == ("Connected" if verified else "Connecting…")
             if verified:
+                assert page.locator("#monitor-controls").inner_text() == "Controls ready"
                 page.evaluate("BudsApp.navigateTo('app_settings')")
                 assert "Tap Test" in page.locator("#connection-hint").inner_text()
                 page.locator("#check-link").click(timeout=6000)

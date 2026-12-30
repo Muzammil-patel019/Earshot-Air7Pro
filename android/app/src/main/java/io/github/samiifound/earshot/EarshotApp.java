@@ -189,18 +189,25 @@ public class EarshotApp extends Application implements Link.Listener {
         }
         lastCancelling = saved.getString(pref("last_cancelling"), "ANC_MAX");
     }
+    private boolean wornBeforeControlLoss;
+
     private void outputChanged() {
         if (outputs == null) return;
         selectProfile();
         if (link.output != outputs.current() && !link.rebind(outputs.current())) {
             if (channelCheck != null) channelCheck.cancel();
-            if (link.output != null && outputs.current() == null && !connected && option("lastSeenOn"))
-                lastSeen.remember();
+            if (link.output != null && outputs.current() == null) {
+                if (option("lastSeenOn")) lastSeen.remember();
+                boolean worn = connected ? battery.isBeingWorn() : wornBeforeControlLoss;
+                if (worn && !open && option("awayAlert")) main.postDelayed(alertAway, AWAY_AFTER);
+            }
+            if (outputs.current() != null) main.removeCallbacks(alertAway);
             lastAudioTick = SystemClock.elapsedRealtime();
             wantedNoise = null;
             earlyReport = null;
             link.route(outputs.current());
             if (connected) onLink(false);
+            wornBeforeControlLoss = false;
             // The link worker checks permissions and bonded devices off the launch thread.
             if (outputs.current() != null && (open || option("background"))) link.wake();
             if (outputs.current() == null) testingHearing = false;
@@ -527,9 +534,8 @@ public class EarshotApp extends Application implements Link.Listener {
             wasPlaying = false;
             listening.pause();
             listening.save();
-            if (option("lastSeenOn")) lastSeen.remember();
-            boolean worn = battery.isBeingWorn();
-            if (worn && !open && option("awayAlert")) main.postDelayed(alertAway, AWAY_AFTER);
+            // A control socket failure does not mean the user left their earbuds behind.
+            wornBeforeControlLoss = outputs.current() != null && battery.isBeingWorn();
             battery = new Battery();
             touchLock = null;
             gestures.clear();
@@ -1676,7 +1682,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private final Runnable alertAway = new Runnable() {
         @Override
         public void run() {
-            if (connected || adapter == null || !adapter.isEnabled()) return;
+            if (connected || standard() || adapter == null || !adapter.isEnabled()) return;
             Date lost = new Date(System.currentTimeMillis() - AWAY_AFTER);
             String time = DateFormat.getTimeFormat(EarshotApp.this).format(lost);
             alert(ALERT_AWAY, getString(R.string.away_title, deviceName()),

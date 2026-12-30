@@ -52,6 +52,8 @@ final class AudioOutputs {
 
     AudioOutputs(Context context, Runnable changed) {
         this.context=context;
+        preferredAddress = context.getSharedPreferences("monitor", Context.MODE_PRIVATE)
+                .getString("preferred", null);
         this.changed=changed;
         BluetoothManager manager = context.getSystemService(BluetoothManager.class);
         adapter = manager == null ? null : manager.getAdapter();
@@ -125,10 +127,16 @@ final class AudioOutputs {
         });
     }
 
+    private void remember(String address) {
+        preferredAddress = address;
+        context.getSharedPreferences("monitor", Context.MODE_PRIVATE).edit()
+                .putString("preferred", address).apply();
+    }
+
     boolean choose(int id) {
         for (AudioCatalog.Route route : routes) if (route.id == id) {
             AudioCatalog.Pair pair = AudioCatalog.match(route, paired);
-            preferredAddress = pair == null ? route.address : pair.address;
+            remember(pair == null ? route.address : pair.address);
             preferredId = id;
             refresh();
             return selected != null && selected.getId() == id;
@@ -138,7 +146,7 @@ final class AudioOutputs {
 
     boolean preferPaired(int key) {
         for (AudioCatalog.Pair pair : paired) if (pair.key == key) {
-            preferredAddress = pair.address;
+            remember(pair.address);
             preferredId = selected == null ? -1 : selected.getId();
             refresh();
             return true;

@@ -1,5 +1,15 @@
 # Earshot Pro Android handout
 
+## Test21 build and verification
+
+Earshot-Pro-Test21.apk is version 3.1.0-test21, code 34, package `io.github.muzammilpatel.air7pro.test7`. The signer matches Test20. APK SHA-256 is `0b74256fb76f2006758ae758c0b454d8870d75096bbc6413597e11bddbb92ee3`. Install in place.
+
+Home shows separate audio and control status. Tap the row for My devices. Monitor changes which connected output Earshot watches. Connect remembers a paired device and opens Bluetooth settings. Only a resolved address is retained in private Android preferences. Android manages media routing.
+
+A returning visible address within five seconds keeps the previous retry deadline and pause. A control loss on its own no longer updates last-seen location or schedules an away reminder. The socket still closes immediately on media removal. No new vendor commands were added.
+
+Passing checks include APK alignment and signature, 331 protocol checks, upgrade and battery history, motion and popup checks, simulated packaged dashboard and reconnect tests, and a synthetic socket test with a route gap after each of three drops followed by manual recovery. No physical phone was attached. On the iQOO, play music for a minute with competing apps closed. If controls drop, copy Settings → Bluetooth report before Retry. Check the monitored pair after reopening with two devices available.
+
 ## Test21 intake before implementation
 
 Keep the Test20 signer and recovery pacing. Separate Android audio and control status on Home, surface paired and connected outputs, remember explicit monitor selection and preserve retry limits through brief same-address route gaps. Check for false separation alerts. No physical Test20 report is available yet.

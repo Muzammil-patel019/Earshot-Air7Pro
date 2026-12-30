@@ -56,6 +56,14 @@
       <main id="page-stage" class="page-stage">
         <section id="page-home" class="page is-active" data-title="">
           <div class="stack">
+            <div id="monitor" aria-label="Device dashboard">
+              <button id="monitor-summary" data-goto="devices">
+                <span id="monitor-audio"></span>
+                <span id="monitor-controls"></span>
+                <span id="monitor-count"></span>
+              </button>
+              <div id="monitor-others" hidden></div>
+            </div>
             <button id="setup-air" class="btn btn-solid" data-goto="color" hidden>Set up earbuds</button>
             <div class="panel audio-card" id="media-panel" hidden>
               <div class="row" id="control-pause" hidden>
