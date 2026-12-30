@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test25 intake before implementation
+
+Add opt-in audio automation, temporary gaming profiles, a sleep timer and listening break reminders. Preserve the dock, backups and manual controls. Use Android playback categories where available, avoid collecting app usage history, and keep the Test24 signer.
+
 ## Test24 build and verification
 
 Earshot-Pro-Test24.apk is 3.1.0-test24, code 37, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `1c98805fcca05a3ace207239decda632cd040851f62bc788fb07e94e704df0b5`. Signer matches Test23. Update directly without clearing storage.
