@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test24 intake before implementation
+
+Use the supplied dock recording as a motion reference. Add automatic listening backups while preserving manual export and merge. Extend phone EQ, presets and hearing calibration without changing the six-band earbud protocol. Retain package, signing key and Test23 listening format.
+
 ## Test23 build and verification
 
 Earshot-Pro-Test23.apk is version 3.1.0-test23, code 36. The package `io.github.muzammilpatel.air7pro.test7` and Test22 signing certificate match. SHA-256 is `0d0e9edad441e6f15d828c6aac25965e7899c3a6daeba57a6102e58cbff506a6`. Install over Test22 without clearing storage.
