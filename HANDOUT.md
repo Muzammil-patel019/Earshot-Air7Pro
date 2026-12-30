@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test22 intake before implementation
+
+Preserve Test21 Bluetooth behaviour and signing identity. Bring the bottom navigation together into one translucent labelled dock, refine the Racing Green render against the supplied reference, and improve device cards without inventing battery values. Check compact layouts and reduced motion.
+
 ## Test21 build and verification
 
 Earshot-Pro-Test21.apk is version 3.1.0-test21, code 34, package `io.github.muzammilpatel.air7pro.test7`. The signer matches Test20. APK SHA-256 is `0b74256fb76f2006758ae758c0b454d8870d75096bbc6413597e11bddbb92ee3`. Install in place.
