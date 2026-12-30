@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Test23 intake before implementation
+
+Prioritize the Stats report. Keep the existing listening store and signer. Improve save frequency, distinguish selected day from week totals, track playback during control interruptions where Android permits, and add local per-pair playback, lifetime totals and user-directed backup and restore. Existing records have no earbud identity. Never retroactively assign them.
+
 ## Test22 build and verification
 
 Earshot-Pro-Test22.apk is 3.1.0-test22, code 35, package `io.github.muzammilpatel.air7pro.test7`. Certificate matches Test21. APK SHA-256 is `7db4de1d00388c9e6cd2e806b874f765a811f4353ac1a470ce2e3fe337d08afd`.
