@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**3.1.0-test24** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**3.1.0-test25** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -12,6 +12,15 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 </p>
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
+
+## Test25 automation
+
+Install over Test24. Open **Sound → Automation** with Bluetooth audio connected. All automations start off. Profiles and break intervals are saved per monitored output. Use **Settings → Stay connected** for background profiles and reminders. Android may restrict the background service.
+
+- **Sleep timer** runs for 5, 15, 30, 45, 60, 90 or 120 minutes. The final 30 seconds use the phone audio effect to fade when available. Earshot sends a pause key to Android media at expiry if playback is active outside calls and tests. Android chooses the player. Some players ignore pause. Changing the monitored route or losing the app process cancels the timer. A wake-up more than a minute late skips pause. The system volume setting stays unchanged.
+- **Automatic sound** temporarily replaces the ten-band phone adjustment using Android game, movie, speech or music tags. Earshot restores the saved adjustment without editing it. Games have a 12-second grace period for quiet scenes. Android or the player may omit tags or deny phone effects. No usage access is requested.
+- **Automatic game mode** uses the earbud latency switch only after a verified device reports it. It reads the setting back and only turns it off if Earshot enabled it during this session. Changing Game mode manually disables its automation. Check the hardware setting after a disconnect, forced stop or failed readback because restoration requires a working control link.
+- **Listening breaks** sends a notification after 30, 45, 60, 90 or 120 minutes of estimated playback. A five-minute pause resets progress. Allow notifications and the alerts channel. Progress resets on device change, process restart or extended sampling gaps.
 
 ## Test24 dock, automatic backups and sound
 

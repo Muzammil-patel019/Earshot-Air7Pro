@@ -342,6 +342,7 @@
     [...tunes,...levels].forEach(paint => paint());
     $("ear-fine").hidden = !(state.hearing && state.hearingOn);
     $("trim-status").textContent = state.eqStatus === "refused" ? "Android blocked phone effects."
+      : state.autoTone ? state.autoTone + " · Automatic sound overrides saved bands"
       : !enabled ? "Off · Adjust a band or choose a preset"
       : trim.every(v => !v) ? "Flat · No extra adjustment"
       : state.eqStatus === "on" ? "Active on this phone" : "Saved for this device";

@@ -234,6 +234,7 @@ final class AudioOutputs {
         switch(op) {
             case "previous": code=KeyEvent.KEYCODE_MEDIA_PREVIOUS; break;
             case "play": code=KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE; break;
+            case "pause": code=KeyEvent.KEYCODE_MEDIA_PAUSE; break;
             case "next": code=KeyEvent.KEYCODE_MEDIA_NEXT; break;
             case "up": case "down":
                 audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,op.equals("up") ?

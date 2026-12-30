@@ -2377,7 +2377,6 @@ button.tray-cell:active {
 #output-title {overflow-wrap:anywhere}
 body.basic:not(.checking-profile) #page-home .home-panel,body.basic:not(.checking-profile) #page-home .tray,
 body.basic #page-device_controls .stack,body.basic #profile-check, body.basic #row-eq-buds,
-body.basic #page-app_settings .row:has(#sw-background),
 body.basic #page-app_settings .row:has(#sw-low-alert),body.basic #page-app_settings .row:has(#sw-away-alert),
 body.basic #page-app_settings .row:has(#sw-reminder),body.basic #reminder-options {display:none!important}
 body.basic #page-home .audio-card {min-height:570px}
@@ -2766,3 +2765,11 @@ body.other-model #home-stage:after {content:"";height:100px;width:100px;border:1
 .tune-row input { min-width: 0; width: 100%; height: 42px; accent-color: var(--signal); }
 #ear-fine { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--hair); }
 #phone-panel p { margin: 6px 0; }
+
+#session-panel .row { padding: 16px 0 10px; gap: 12px; }
+#session-panel select { flex: none; max-width: 42%; min-height: 44px; padding-inline: 12px; color: var(--text); color-scheme: dark; border: 1px solid var(--hair); }
+:root[data-theme="light"] #session-panel select { color-scheme: light; }
+#session-panel .row-hint { line-height: 1.42; }
+#session-panel p { margin: 0 0 8px; }
+#sleep-clock { font-variant-numeric: tabular-nums; color: var(--signal-text); }
+#allow-breaks, #session-background { margin-top: 10px; }

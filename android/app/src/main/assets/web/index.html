@@ -354,6 +354,50 @@
               </div>
             </div>
 
+            <section class="panel" id="session-panel" hidden>
+              <div class="profile-kicker">AUTOMATION</div>
+              <div class="row">
+                <div class="row-text">
+                  <h2 class="row-title">Sleep timer</h2>
+                  <div class="row-hint" id="sleep-clock">Off</div>
+                </div>
+                <select class="btn" id="sleep-select" aria-label="Sleep timer">
+                  <option value="0">Off</option><option value="5">5 min</option>
+                  <option value="15">15 min</option><option value="30">30 min</option>
+                  <option value="45">45 min</option><option value="60">1 hour</option>
+                  <option value="90">90 min</option><option value="120">2 hours</option>
+                </select>
+              </div>
+              <p class="row-hint">Pauses Android media. Fades during the final 30 seconds where phone effects work. Changing devices cancels the timer.</p>
+              <div class="row">
+                <div class="row-text">
+                  <h2 class="row-title">Automatic sound</h2>
+                  <div class="row-hint" id="auto-sound-hint"></div>
+                </div>
+                <button class="pill-switch" role="switch" aria-label="Automatic sound" aria-checked="false" id="auto-sound"></button>
+              </div>
+              <p class="row-hint">Uses Gaming, Movies, Podcast or Music when Android identifies the audio. Replaces your phone’s 10-band settings temporarily.</p>
+              <div class="row" id="auto-game-row">
+                <div class="row-text">
+                  <h2 class="row-title">Automatic game mode</h2>
+                  <div class="row-hint" id="auto-game-hint"></div>
+                </div>
+                <button class="pill-switch" role="switch" aria-label="Automatic game mode" aria-checked="false" id="auto-game"></button>
+              </div>
+              <div class="row">
+                <div class="row-text">
+                  <h2 class="row-title">Listening breaks</h2>
+                  <div class="row-hint">Remind me after this much playback. Five minutes of silence resets the count.</div>
+                </div>
+                <select class="btn" id="break-select" aria-label="Listening breaks">
+                  <option value="0">Off</option><option value="30">30 min</option>
+                  <option value="45">45 min</option><option value="60">1 hour</option>
+                  <option value="90">90 min</option><option value="120">2 hours</option>
+                </select>
+              </div>
+              <button class="btn" id="allow-breaks" hidden>Enable notifications</button>
+              <p class="row-hint" id="session-background" hidden>Turn on Stay connected in Settings for background profiles and reminders.</p>
+            </section>
             <div id="device-effects" class="rows rise" style="--i: 3">
               <div id="row-bass" class="row" hidden>
                 <div class="row-text">
@@ -739,7 +783,7 @@
               <div class="row">
                 <div class="row-text">
                   <div class="row-title">Stay connected</div>
-                  <div class="row-hint">Shows battery and noise control in a notification while your buds are connected</div>
+                  <div class="row-hint">Keeps the status notification, listening estimates and automation active in the background</div>
                 </div>
                 <button id="sw-background" class="pill-switch on" role="switch" aria-checked="true" aria-label="Stay connected"></button>
               </div>

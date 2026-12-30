@@ -1,5 +1,17 @@
 # Earshot Pro Android handout
 
+## Test25 build and verification
+
+Earshot-Pro-Test25.apk is version 3.1.0-test25, code 38, package `io.github.muzammilpatel.air7pro.test7`. SHA-256 is `99019466a50bd83c34046a83138b567b57b16a2fecd31162c684df58ca3f1e8d`. The certificate matches Test24. Install over it without clearing data.
+
+Sound → Automation adds per-output auto_sound, auto_game and break_minutes preferences. The timer uses elapsed time, an in-process alarm and a foreground notification. It expires once, skips stale delivery and cancels on output replacement or process death. The final fade uses DynamicsProcessing input gain. It never adjusts Android volume. The pause key targets the Android media session.
+
+Android playback categories drive temporary 10-band profiles and the opt-in verified gameMode switch. No package monitoring. Preserve the six-band hardware protocol, readback checks and manual override. The session only restores Game mode it enabled. Lost control or a killed process may leave hardware Game mode enabled. Notifications and Stay connected are needed for background break reminders.
+
+The initial packaged simulation passed 13 scenarios with one pairing timeout. Pairing passed in isolation on the final signed APK, as did automation, standard audio and reconnect. APK alignment, signature and packaged assets verified.
+
+SessionChecks exercises countdown, fade, cancellation, stale expiry, break reset, game grace and device change. Regression checks cover 331 protocol assertions, EQ, upgrade, history, battery, animations and popup behaviour. No physical iQOO or earbuds attached. Test tagged game playback, exit the game for 15 seconds, check earbud readback and try the five-minute timer with screen off. Verify alerts and manual control after interruption.
+
 ## Test25 intake before implementation
 
 Add opt-in audio automation, temporary gaming profiles, a sleep timer and listening break reminders. Preserve the dock, backups and manual controls. Use Android playback categories where available, avoid collecting app usage history, and keep the Test24 signer.

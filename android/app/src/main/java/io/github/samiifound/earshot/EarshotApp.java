@@ -18,6 +18,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.AudioAttributes;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
@@ -114,6 +115,8 @@ public class EarshotApp extends Application implements Link.Listener {
     private long lastAudioTick;
     private String playbackPair;
 
+    boolean sleeping() { return session.armed(); }
+
     boolean backgroundAudio() {
         return standard() && option("background");
     }
@@ -209,6 +212,143 @@ public class EarshotApp extends Application implements Link.Listener {
     }
     private boolean wornBeforeControlLoss;
 
+    private final ListeningSession session = new ListeningSession();
+    private boolean gameOwned, gamePending, gameFailed;
+    private String automaticTone = "";
+    private final Runnable automate = this::evaluateAutomation;
+    private final AlarmManager.OnAlarmListener timerWake = this::evaluateAutomation;
+
+    private boolean rule(String key) {
+        return profile != null && saved.getBoolean(pref(key), false);
+    }
+
+    private int breakMinutes() {
+        return profile == null ? 0 : saved.getInt(pref("break_minutes"), 0);
+    }
+
+    private void stopAutomation() {
+        main.removeCallbacks(automate);
+        if (session.armed()) setDeadline(0);
+        session.reset();
+        automaticTone = "";
+        gameOwned = gamePending = gameFailed = false;
+    }
+
+    private void setDeadline(int minutes) {
+        session.timer(SystemClock.elapsedRealtime(), minutes);
+        try {
+            AlarmManager alarms = getSystemService(AlarmManager.class);
+            alarms.cancel(timerWake);
+            if (minutes > 0) alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    SystemClock.elapsedRealtime() + minutes * ListeningSession.MINUTE,
+                    "Earshot sleep", timerWake, main);
+        } catch (RuntimeException ignored) { /* The elapsed-time callback remains active. */ }
+    }
+
+    boolean configureAutomation(int route, String name, int value) {
+        if (route != profileSession || profile == null || outputs.current() == null) return false;
+        switch (name) {
+            case "sleep":
+                if (!Arrays.asList(0, 5, 15, 30, 45, 60, 90, 120).contains(value)) return false;
+                setDeadline(value);
+                if (value > 0) StatusService.start(this);
+                break;
+            case "break_minutes":
+                if (!Arrays.asList(0, 30, 45, 60, 90, 120).contains(value)) return false;
+                saved.edit().putInt(pref(name), value).apply();
+                session.resetBreak();
+                break;
+            case "auto_game":
+                if (value == 1 && (!noiseReady() || !controls.containsKey("gameMode"))) return false;
+                gameFailed = false;
+                // fall through
+            case "auto_sound":
+                if (value != 0 && value != 1) return false;
+                saved.edit().putBoolean(pref(name), value == 1).apply();
+                break;
+            default: return false;
+        }
+        evaluateAutomation();
+        changed();
+        return true;
+    }
+
+    // Public Android playback metadata only. No package names or usage access.
+    private String audioKind(AudioManager audio) {
+        String kind = "";
+        try {
+            for (android.media.AudioPlaybackConfiguration player : audio.getActivePlaybackConfigurations()) {
+                AudioAttributes a = player.getAudioAttributes();
+                if (a.getUsage() == AudioAttributes.USAGE_GAME) return "Gaming";
+                if (a.getUsage() != AudioAttributes.USAGE_MEDIA) continue;
+                switch (a.getContentType()) {
+                    case AudioAttributes.CONTENT_TYPE_MOVIE: kind = "Movies"; break;
+                    case AudioAttributes.CONTENT_TYPE_SPEECH: kind = "Podcast"; break;
+                    case AudioAttributes.CONTENT_TYPE_MUSIC: if (kind.isEmpty()) kind = "Music"; break;
+                    default: break;
+                }
+            }
+        } catch (RuntimeException unavailable) { return ""; }
+        return kind;
+    }
+
+    private void matchGame(boolean wanted) {
+        if (gamePending || !noiseReady() || link.discovering() || checkingLink || testingHearing
+                || fitRunning || ringing || !controls.containsKey("gameMode")) return;
+        boolean on = Boolean.TRUE.equals(controls.get("gameMode"));
+        if (!wanted && !gameOwned) { gameFailed = false; return; }
+        if (!wanted && !on) { gameOwned = gameFailed = false; return; }
+        if (wanted == on || gameFailed) return;
+        int route = profileSession;
+        gamePending = true;
+        writeSwitch("gameMode", wanted, ok -> {
+            if (route != profileSession || !gamePending) return;
+            gamePending = false;
+            gameFailed = !ok;
+            if (ok) gameOwned = wanted;
+            evaluateAutomation();
+        });
+    }
+
+    private void evaluateAutomation() {
+        main.removeCallbacks(automate);
+        if (outputs == null || outputs.current() == null || profile == null) return;
+        long now = SystemClock.elapsedRealtime();
+        boolean enabled = open || option("background");
+        boolean sounds = enabled && rule("auto_sound"), games = enabled && rule("auto_game");
+        int interval = enabled ? breakMinutes() : 0;
+        boolean armed = session.armed();
+        AudioManager audio = getSystemService(AudioManager.class);
+        boolean media = (armed || sounds || games || interval > 0) && !testingHearing && !ringing && !fitRunning && channelCheck == null
+                && audio.getMode() == AudioManager.MODE_NORMAL && audio.isMusicActive();
+        boolean expired = session.expire(now);
+        if (armed && !session.armed()) setDeadline(0);
+        if (expired && media) {
+            try { outputs.key("pause"); } catch (RuntimeException ignored) {}
+        }
+        if (session.breakDue(now, media && !expired, interval))
+            alert(7, "Time for a listening break", "You’ve listened for about " + interval + " minutes. Rest your ears for a few minutes.");
+        String kind = session.classify(media && (sounds || games) ? audioKind(audio) : "", now, sounds || games);
+        boolean refresh = !kind.equals(session.category) || (armed && !session.armed());
+        session.category = kind;
+        String tone = sounds ? kind : "";
+        int fade = media ? session.fade(now) : 0;
+        if (!automaticTone.equals(tone) || session.attenuation != fade) {
+            session.attenuation = fade;
+            automaticTone = tone;
+            applyEqualizer();
+            refresh = true;
+        }
+        matchGame(games && kind.equals("Gaming"));
+        if (refresh) changed();
+        if (!option("background") && !session.armed()) StatusService.stop();
+        if (sounds || games || interval > 0 || session.armed() || (gameOwned && !gameFailed && noiseReady())) {
+            long delay = sounds || games ? 3500 : 10000;
+            if (session.armed()) delay = Math.min(delay, session.remaining(now) <= 31000 ? 1000 : session.remaining(now)-30000);
+            main.postDelayed(automate, Math.max(100, delay));
+        }
+    }
+
     private void outputChanged() {
         if (outputs == null) return;
         selectProfile();
@@ -220,6 +360,7 @@ public class EarshotApp extends Application implements Link.Listener {
                 if (worn && !open && option("awayAlert")) main.postDelayed(alertAway, AWAY_AFTER);
             }
             if (outputs.current() != null) main.removeCallbacks(alertAway);
+            stopAutomation();
             lastAudioTick = SystemClock.elapsedRealtime();
             wantedNoise = null;
             earlyReport = null;
@@ -230,6 +371,7 @@ public class EarshotApp extends Application implements Link.Listener {
             // The link worker checks permissions and bonded devices off the launch thread.
             if (outputs.current() != null && (open || option("background"))) link.wake();
             if (outputs.current() == null) testingHearing = false;
+            main.post(automate);
             applyEqualizer();
         }
         changed();
@@ -462,6 +604,7 @@ public class EarshotApp extends Application implements Link.Listener {
             if (!option("background")) link.drop();
         }
         listenForSync();
+        main.post(automate);
         changed();
     }
 
@@ -580,6 +723,7 @@ public class EarshotApp extends Application implements Link.Listener {
         }
         applyEqualizer();
         listenForSync();
+        main.post(automate);
         changed();
     }
 
@@ -760,6 +904,15 @@ public class EarshotApp extends Application implements Link.Listener {
     }
 
     void setSwitch(final String requested, final boolean on, final Done done) {
+        if ("gameMode".equals(requested)) {
+            if (gamePending) { done.done(false); return; }
+            gameOwned = gameFailed = false;
+            if (rule("auto_game")) saved.edit().putBoolean(pref("auto_game"), false).apply();
+        }
+        writeSwitch(requested, on, done);
+    }
+
+    private void writeSwitch(final String requested, final boolean on, final Done done) {
         final String name = requested.equals("volumeEnhancer")
                 && (link.protocol.model == Models.AIR7_PRO || !controls.containsKey("volumeEnhancer"))
                 ? "voiceEnhancement" : requested;
@@ -948,9 +1101,10 @@ public class EarshotApp extends Application implements Link.Listener {
         saved.edit().putBoolean(optionKey(name), on).apply();
         if (name.equals("lastSeenOn") && !on) lastSeen.forget();
         if (name.equals("background")) {
-            if (!on) StatusService.stop();
+            if (!on && !session.armed()) StatusService.stop();
             else if (connected) StatusService.start(this);
             scheduleAudio();
+            main.post(automate);
         }
         if (name.equals("reminder")) planReminder();
         changed();
@@ -1135,9 +1289,11 @@ public class EarshotApp extends Application implements Link.Listener {
     private void applyEqualizer() {
         boolean plain = testingHearing || isEqOnBuds();
         float[] values = plain ? new float[Equalizer.POINTS_HZ.length] : curve("eq_gains");
-        equalizerStatus = equalizer.apply(values,
-                !testingHearing && saved.getBoolean(pref("trim_on"), false) ? phoneTrim() : null,
-                testingHearing ? null : hearingGains(), connected || standard());
+        float[] trim = ListeningSession.preset(automaticTone);
+        if (trim == null && saved.getBoolean(pref("trim_on"), false)) trim = phoneTrim();
+        equalizerStatus = equalizer.apply(values, testingHearing ? null : trim,
+                testingHearing ? null : hearingGains(), connected || standard(),
+                testingHearing ? 0 : session.attenuation);
     }
 
     private void sendCurve(float[] gains, final boolean keep, final Done done) {
@@ -1999,6 +2155,17 @@ public class EarshotApp extends Application implements Link.Listener {
             state.put("eqGains", gains == null ? new JSONArray("[0,0,0,0,0,0]") : gains);
             state.put("eqCustomGains", orNull(gains("eq_custom")));
             state.put("eqStatus", equalizerStatus);
+            state.put("sleepSeconds", (session.remaining(SystemClock.elapsedRealtime()) + 999) / 1000);
+            state.put("breakMinutes", breakMinutes());
+            state.put("autoSound", rule("auto_sound"));
+            state.put("autoGame", rule("auto_game"));
+            state.put("autoTone", automaticTone);
+            state.put("gameFailed", gameFailed);
+            state.put("gameOwned", gameOwned);
+            NotificationManager notifications = getSystemService(NotificationManager.class);
+            NotificationChannel channel = notifications.getNotificationChannel(ALERT_CHANNEL);
+            state.put("alertsAllowed", notifications.areNotificationsEnabled() && channel != null
+                    && channel.getImportance() != NotificationManager.IMPORTANCE_NONE);
             state.put("phoneTrim", new JSONArray(phoneTrim()));
             state.put("trimOn", saved.getBoolean(pref("trim_on"), false));
             state.put("earStrength", new JSONArray(new int[]{strength(0), strength(1)}));

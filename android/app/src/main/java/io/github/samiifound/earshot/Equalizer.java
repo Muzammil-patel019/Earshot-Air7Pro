@@ -25,13 +25,14 @@ final class Equalizer {
 
     private DynamicsProcessing effect;
     private boolean refused;
+    private boolean fading;
 
     /**
      * hearing has the gains for the left and the right ear, or is null. Returns "off", "on", or
      * "refused" if this phone doesn't allow it.
      */
-    String apply(float[] gains, float[] trim, float[][] hearing, boolean active) {
-        boolean flat = hearing == null;
+    String apply(float[] gains, float[] trim, float[][] hearing, boolean active, int attenuation) {
+        boolean flat = hearing == null && attenuation == 0;
         for (float gain : gains) flat &= gain == 0;
         if (trim != null) for (float gain : trim) flat &= gain == 0;
         if (flat || !active) {
@@ -53,6 +54,10 @@ final class Equalizer {
                     effect.setPreEqBandByChannelIndex(
                             ear, band, new DynamicsProcessing.EqBand(true, top, gain + extra));
                 }
+            }
+            if (attenuation > 0 || fading) {
+                effect.setInputGainAllChannelsTo(-Math.min(30, Math.max(0, attenuation)));
+                fading = attenuation > 0;
             }
             effect.setEnabled(true);
             refused = !effect.getEnabled();
@@ -79,6 +84,7 @@ final class Equalizer {
         if (effect == null) return;
         effect.release();
         effect = null;
+        fading = false;
     }
 
     /** Bands are spread evenly by ear, from 20 Hz to 20 kHz. */

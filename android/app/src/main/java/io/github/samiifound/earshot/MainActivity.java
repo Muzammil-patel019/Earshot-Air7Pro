@@ -575,6 +575,12 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
             case "stop_hearing_test":
                 app.testHearing(false);
                 break;
+            case "automation":
+                done.done(app.configureAutomation(arguments.getInt(0), arguments.getString(1), arguments.getInt(2)));
+                return;
+            case "alert_settings":
+                open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                break;
             case "phone_tuning":
                 done.done(app.tunePhone(arguments.getInt(0), arguments.getJSONArray(1),
                         arguments.getBoolean(2), arguments.getInt(3), arguments.getInt(4)));

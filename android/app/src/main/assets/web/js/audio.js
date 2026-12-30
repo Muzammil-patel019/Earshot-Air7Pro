@@ -26,7 +26,54 @@
     if (!ok) app.showToast("Pause playback and check your audio output and volume.");
   };
   let previous = "";
+  let until = 0;
+  function clock() {
+    const seconds = Math.max(0,Math.ceil((until-Date.now())/1000));
+    $("sleep-clock").textContent = !until ? "Off" : !seconds ? "Finishing…" :
+      Math.floor(seconds/60) + ":" + String(seconds%60).padStart(2,"0") + " remaining";
+  }
+  setInterval(() => {
+    if (until && state.page === "noise_control") clock();
+  },1000);
+  async function configure(name, value) {
+    const route = state.profileSession;
+    if (!await api()?.automation(route,name,Number(value)) && route === state.profileSession) {
+      renderSession();
+      app.showToast("Couldn’t change automation. Check the device connection.");
+    }
+  }
+  $("sleep-select").onchange = e => configure("sleep", e.target.value);
+  $("break-select").onchange = e => configure("break_minutes", e.target.value);
+  $("auto-sound").onclick = () => configure("auto_sound", !state.autoSound);
+  $("auto-game").onclick = () => configure("auto_game", !state.autoGame);
+  $("allow-breaks").onclick = () => api()?.alert_settings();
+  function renderSession() {
+    const s = state;
+    $("session-panel").hidden = !s.connected || s.outputId < 0 || s.sleepSeconds == null;
+    if ($("session-panel").hidden) { until = 0; return; }
+    until = s.sleepSeconds > 0 ? Date.now() + s.sleepSeconds*1000 : 0;
+    clock();
+    const select = $("sleep-select");
+    if (until && !select.querySelector('[value="-1"]')) select.add(new Option("Running","-1",false,false),0);
+    const running = select.querySelector('[value="-1"]');
+    if (running) { running.disabled = true; running.hidden = true; }
+    select.value = until ? "-1" : "0";
+    $("break-select").value = String(s.breakMinutes || 0);
+    $("allow-breaks").hidden = !s.breakMinutes || s.alertsAllowed !== false;
+    $("session-background").hidden = s.background !== false;
+    app.setSwitch("auto-sound",s.autoSound);
+    app.setSwitch("auto-game",s.autoGame);
+    $("auto-sound-hint").textContent = !s.autoSound ? "Use saved settings" :
+      s.autoTone ? s.autoTone + (s.eqStatus === "refused" ? " · Phone effects blocked" : " · Detected") :
+      "Waiting for tagged playback";
+    $("auto-game-row").hidden = s.gameMode == null && !s.autoGame;
+    $("auto-game-hint").textContent = s.gameFailed ? "Couldn’t verify the change. Check Game mode below." :
+      s.gameMode == null ? "Waiting for earbud controls" :
+      s.gameOwned ? "Low latency enabled by Earshot" :
+      "Switches earbud latency for game audio. Manual changes turn automation off.";
+  }
   app.renderAudio = () => {
+    renderSession();
     const s=state, basic=!!s.standard, pro=s.productId===0x064c12;
     const verified=!!(s.hasAnc ?? pro);
     document.body.classList.toggle("basic", basic);

@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "https://appassets.androidplatform.net/"
-SCENARIOS = ("dock", "dashboard", "history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
+SCENARIOS = ("automation", "dock", "dashboard", "history", "return", "legacy", "webgl", "flat", "bluetooth", "standard", "air7", "pairing", "reconnect", "switch")
 
 
 def exercise(browser, apk, scenario):
@@ -285,6 +285,36 @@ def exercise(browser, apk, scenario):
         page.evaluate('__budsUpdate({mediaVolume:7})')
         page.locator("#media-panel").wait_for(state="visible", timeout=9000)
         assert page.locator("#topbar-status-text").inner_text() == "Android audio"
+    if scenario == "automation":
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""__budsUpdate({connected:true, standard:true, missing:null, vendor:false,
+            outputId:8, outputName:"iQOO TWS 1e", connectionCard:false, profileSession:25,
+            sleepSeconds:0, breakMinutes:0, autoSound:false, autoGame:false, gameMode:null,
+            background:false, alertsAllowed:false}); BudsApp.navigateTo('noise_control')""")
+        assert page.locator("#session-panel").is_visible()
+        assert page.locator("#auto-game-row").is_hidden()
+        assert page.locator("#sleep-select").evaluate("el=>getComputedStyle(el).color === getComputedStyle(document.body).color")
+        page.locator("#sleep-select").select_option("15")
+        assert page.evaluate("[lastCall, lastArgs]") == ["automation",[25,"sleep",15]]
+        page.evaluate("__budsUpdate({sleepSeconds:895})")
+        assert "remaining" in page.locator("#sleep-clock").inner_text()
+        page.locator("#sleep-select").select_option("0")
+        assert page.evaluate("lastArgs") == [25,"sleep",0]
+        page.locator("#break-select").select_option("45")
+        assert page.evaluate("lastArgs") == [25,"break_minutes",45]
+        page.evaluate("__budsUpdate({sleepSeconds:0,breakMinutes:45})")
+        assert page.locator("#allow-breaks").is_visible()
+        page.locator("#auto-sound").click(timeout=6000)
+        assert page.evaluate("lastArgs") == [25,"auto_sound",1]
+        page.evaluate("""__budsUpdate({standard:false, vendor:true, productId:0x064c12,hasAnc:true,
+            autoSound:true,autoTone:"Gaming",gameMode:false,airControls:true,alertsAllowed:true})""")
+        assert page.locator("#allow-breaks").is_hidden()
+        assert "Gaming" in page.locator("#auto-sound-hint").inner_text()
+        page.locator("#auto-game").click(timeout=6000)
+        assert page.evaluate("lastArgs") == [25,"auto_game",1]
+        page.evaluate("__budsUpdate({connected:false,outputId:-1,profileSession:26})")
+        assert page.locator("#session-panel").is_hidden()
+        page.evaluate("BudsApp.navigateTo('home')")
     if scenario == "dock":
         page.evaluate("""__budsUpdate({connected:true,standard:false,vendor:true,hasAnc:true,
             profileSession:24,productId:0x064c12,airControls:true,connectionCard:false,missing:null,
