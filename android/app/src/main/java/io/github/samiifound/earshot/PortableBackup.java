@@ -21,6 +21,8 @@ final class PortableBackup {
         boolean pair=key.startsWith("finish.device.") || key.startsWith("finish.name.");
         String k=pair ? key.substring(key.lastIndexOf('.')+1) : key;
         if (pair) {
+            // A low-case alert latch is transient and belongs only to this connection.
+            if (k.equals("case_latched")) return 0;
             if (k.matches("initialized|trim_on|caseAlert|readyAlert|auto_game|auto_sound|connectionCard|matchFinish")) return 'b';
             if (k.matches("alert_level|break_minutes|hearing_strength_[01]|case_level")) return 'i';
             if (k.equals("case_seen")) return 'l';

@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**4.0.0 Stable** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**4.0.1 Final** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -13,13 +13,18 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
 
-## 4.0 Stable
+## 4.0.1 Final
 
-[Download the signed Android APK from the 4.0.0 release](https://github.com/Muzammil-patel019/Earshot-Air7Pro/releases/tag/v4.0.0). Use the APK link in the release notes. The source archives are for developers.
+[Get the signed Android APK from the final release](https://github.com/Muzammil-patel019/Earshot-Air7Pro/releases/tag/v4.0.1). Use the APK link at the top of the release notes. The ZIP and tar archives contain source code.
 
-**Updating from Beta 1 or Test27** — Back up your data under Settings → App → Portable backup if available. Open the APK and tap **Update**. Keep the existing installation and app storage. Beta 1 compares only numeric version components and will not prompt for this release. Android checks the higher version code (42), the unchanged application ID and the matching signing certificate.
+**Updating from 4.0.0, Beta 1 or Test27** — Download the APK directly and tap **Update**. Do not uninstall or clear storage. Android checks the higher version code (43), unchanged application ID and matching signing certificate. To keep a separate copy of your history, use **Stats → Back up**. Store exported files privately.
 
-This release preserves Beta 1 behavior and data formats. It includes the ML Kit runtime for four CPU architectures. Language models download separately.
+This is a maintenance release. The design, Bluetooth protocol, permissions and storage formats are unchanged. Development is complete.
+
+- Portable exports now work after a low-case alert. Earshot validates the backup before opening a file for writing.
+- Automatic backups and **Stats → Recover local** combine valid local recovery points, preserving older rows if the current history is incomplete. Recovery still needs confirmation before changing live Stats.
+- Scheduled noise control respects manual changes even when the earbuds already had the scheduled setting or the control socket briefly reconnects. Wireless 3 avoids repeated commands for its single ANC level.
+- MindFlow closes its playback service after Android delivers the start request, including when audio focus is denied immediately.
 
 ### Getting started
 
@@ -63,7 +68,7 @@ Install over Test24. Open **Sound → Automation** with Bluetooth audio connecte
 
 Install over Test23. Tap a tab or drag across the glass dock. The lens follows your finger and release opens the previewed tab. Drag away vertically to cancel. Motion uses the Android WebView with the supplied recording and [Apple’s Liquid Glass navigation guidance](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass) as references.
 
-**Stats** keeps automatic listening backups in three rotating local slots. Changed history is checked on launch, on leaving the activity and at listening saves roughly 15 minutes apart. **Recover local** offers the newest readable copy for merge. Clearing storage or uninstalling deletes local copies. To keep an independent copy, tap **Choose auto file** once and create a private document. Android must grant continuing access. Earshot updates that file when it saves a changed snapshot. Stop file updates leaves the file in place. Restore it through **Restore**. Backups contain listening history only, in the Test23 format.
+**Stats** keeps automatic listening backups in three rotating local slots. Changed history is checked on launch, on leaving the activity and at listening saves roughly 15 minutes apart. **Recover local** offers a merge of all readable local copies as of 4.0.1. Clearing storage or uninstalling deletes local copies. To keep an independent copy, tap **Choose auto file** once and create a private document. Android must grant continuing access. Earshot updates that file when it saves a changed snapshot. Stop file updates leaves the file in place. Restore it through **Restore**. Backups contain listening history only, in the Test23 format.
 
 **Equalizer → 10-band phone EQ** offers Flat, Music, Movies, Gaming and Podcast plus individual half-decibel adjustments. This layer is off by default and saved per device. It adds to phone EQ within ±6 dB before hearing correction. When the buds handle six-band EQ, the phone layer still processes the signal separately. After enabling a hearing profile, set each ear’s correction strength from 0 to 100%. Hearing tests bypass phone adjustments. Android may block effects on some routes and players. Start at low volume.
 

@@ -571,7 +571,7 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
                 }
                 break;
             case "recover_history":
-                app.backups.latest(this::confirmHistory);
+                app.backups.recoverLocal(this::confirmHistory);
                 break;
             case "save_all":
             case "read_all":
@@ -842,10 +842,14 @@ public class MainActivity extends Activity implements EarshotApp.Watcher {
         new Thread(() -> {
             try {
                 if (snapshot != null) {
+                    // Validate the entire snapshot before asking the provider to truncate a file.
+                    String payload = request == SAVE_ALL ? PortableBackup.encode(
+                            getSharedPreferences("earshot", MODE_PRIVATE).getAll(), snapshot) : snapshot;
+                    if (request == SAVE_HISTORY) ListeningLog.parseBackup(payload);
+                    byte[] encoded = payload.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                        String payload=request==SAVE_ALL?PortableBackup.encode(
-                                getSharedPreferences("earshot",MODE_PRIVATE).getAll(),snapshot):snapshot;
-                        out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        if (out == null) throw new IOException();
+                        out.write(encoded);
                     }
                     runOnUiThread(() -> historyMessage(request==SAVE_ALL?"Portable backup saved":"Listening history saved"));
                     return;

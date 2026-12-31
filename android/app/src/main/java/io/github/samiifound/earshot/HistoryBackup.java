@@ -71,8 +71,17 @@ final class HistoryBackup {
         worker.execute(() -> {
             boolean local = false, error = false;
             try {
-                ListeningLog.parseBackup(snapshot);
-                byte[] bytes = snapshot.getBytes(StandardCharsets.UTF_8);
+                // An incomplete preference read after an update must not replace a
+                // fuller recovery point. Merge off-thread, without editing live Stats.
+                ListeningLog current = ListeningLog.parseBackup(snapshot);
+                ListeningLog prior = recover();
+                String complete = snapshot;
+                if (prior != null) {
+                    prior.merge(current);
+                    complete = prior.backup();
+                    ListeningLog.parseBackup(complete);
+                }
+                byte[] bytes = complete.getBytes(StandardCharsets.UTF_8);
                 int slot = (int) Math.floorMod(LocalDate.now().toEpochDay(), 3L);
                 AtomicFile file = new AtomicFile(files[slot]);
                 FileOutputStream out = file.startWrite();
@@ -102,20 +111,30 @@ final class HistoryBackup {
         });
     }
 
-    void latest(Consumer<ListeningLog> ready) {
-        worker.execute(() -> {
-            long newest = 0;
-            ListeningLog result = null;
-            for (File path : files) {
-                try {
-                    AtomicFile file = new AtomicFile(path);
-                    long time = path.lastModified();
-                    if (time <= newest) continue;
-                    result = ListeningLog.parseBackup(new String(file.readFully(), StandardCharsets.UTF_8));
-                    newest = time;
-                } catch (IOException | RuntimeException ignored) {}
+    // Called only on the serial worker. The temporary log uses the same max/union
+    // rules as a confirmed restore, so overlapping days are never added twice.
+    private ListeningLog recover() {
+        ListeningLog result = null;
+        for (File path : files) {
+            ListeningLog part;
+            try {
+                byte[] bytes = new AtomicFile(path).readFully();
+                part = ListeningLog.parseBackup(new String(bytes, StandardCharsets.UTF_8));
+            } catch (IOException | RuntimeException unreadable) {
+                continue;
             }
-            ListeningLog backup = result;
+            if (result == null) result = new ListeningLog(new ListeningLog.Store() {
+                public String load() { return ""; }
+                public void save(String text) { /* Keep changes in memory until confirmation. */ }
+            });
+            result.merge(part);
+        }
+        return result;
+    }
+
+    void recoverLocal(Consumer<ListeningLog> ready) {
+        worker.execute(() -> {
+            ListeningLog backup = recover();
             main.post(() -> ready.accept(backup));
         });
     }

@@ -7,7 +7,28 @@ import android.content.Intent;
 import android.os.IBinder;
 
 /** A user-initiated playback session, independent of the Bluetooth control service. */
-public final class MindFlowService extends Service {
+public final class MindFlowService extends Service implements EarshotApp.Watcher {
+    private int foregroundStart;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        EarshotApp.of(this).watch(this);
+    }
+
+    @Override public void onDestroy() {
+        EarshotApp.of(this).unwatch(this);
+        super.onDestroy();
+    }
+
+    @Override public void onChanged() {
+        // Focus may be denied before Android delivers onStartCommand. Fulfil the
+        // foreground start first, then stop only the delivered service request.
+        if (foregroundStart != 0 && !EarshotApp.of(this).ambientInBackground()) {
+            stopSelf(foregroundStart);
+            foregroundStart = 0;
+        }
+    }
+
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
@@ -23,16 +44,19 @@ public final class MindFlowService extends Service {
                     .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop", stop).build())
                     .build();
             startForeground(42, n);
-            if (intent != null && "stop".equals(intent.getAction())) app.stopAmbient();
-            if (!app.ambientActive()) stopSelf(id);
+            foregroundStart = id;
+            if (intent != null && "stop".equals(intent.getAction()) && app.ambientInBackground())
+                app.stopAmbient();
+            onChanged();
         } catch (RuntimeException blocked) {
-            app.stopAmbient();
+            if (app.ambientInBackground()) app.stopAmbient();
             stopSelf(id);
         }
         return START_NOT_STICKY;
     }
 
     @Override public void onTaskRemoved(Intent root) {
-        EarshotApp.of(this).stopAmbient();
+        EarshotApp app = EarshotApp.of(this);
+        if (app.ambientInBackground()) app.stopAmbient();
     }
 }

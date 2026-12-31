@@ -144,7 +144,7 @@ public class EarshotApp extends Application implements Link.Listener {
     private AmbientPlayer ambient;
     private boolean ambientError;
     private boolean ambientBackground;
-    boolean ambientActive() { return ambient != null; }
+    boolean ambientInBackground() { return ambient != null && ambientBackground; }
     void pauseAmbient() { if (!ambientBackground) stopAmbient(); }
     boolean mix(int layer, int percent) {
         if (ambient == null || layer<0 || layer>5 || percent<0 || percent>100) return false;
@@ -182,7 +182,6 @@ public class EarshotApp extends Application implements Link.Listener {
                 boolean failed = !ok;
                 main.post(() -> {
                     ambient = null;
-                    if (ambientBackground) stopService(new Intent(this,MindFlowService.class));
                     ambientBackground = false;
                     ambientError = failed && open && route == profileSession;
                     changed();
@@ -372,12 +371,15 @@ public class EarshotApp extends Application implements Link.Listener {
 
     private void resetScheduleNoise() {
         previousNoise = ownedNoise = null;
-        schedulePending = scheduleOverride = scheduleFailed = false;
+        // The socket can drop while the same output and daily rule remain active.
+        // Discard in-flight writes, but keep the user's override until the rule changes.
+        schedulePending = scheduleFailed = false;
         noiseEpoch++;
     }
 
     private void loadSchedules() {
         scheduled = null;
+        scheduleOverride = false;
         resetScheduleNoise();
         for (int i=0;i<schedules.length;i++) {
             schedules[i] = null;
@@ -419,10 +421,20 @@ public class EarshotApp extends Application implements Link.Listener {
             return;
         }
         boolean restore=active==null || active.noise.isEmpty();
-        String target=restore?previousNoise:active.noise;
-        if (target==null) return;
+        String target = restore ? previousNoise : supportedNoise(active.noise);
+        if (target == null) {
+            ownedNoise = null;
+            return;
+        }
         if (mode.equals(target)) {
-            if (restore) previousNoise=ownedNoise=null;
+            if (restore) {
+                previousNoise = ownedNoise = null;
+            } else if (ownedNoise == null) {
+                // Observe later manual changes even when no initial write was necessary.
+                // Leave previousNoise unset so there is nothing to undo at window end.
+                ownedNoise = mode;
+                changed();
+            }
             return;
         }
         if (previousNoise==null) previousNoise=mode;
@@ -1006,9 +1018,13 @@ public class EarshotApp extends Application implements Link.Listener {
         writeNoise(requested,false,done);
     }
 
-    private void writeNoise(final String requested, boolean automatic, final Done done) {
-        final String next = link.protocol.model==Models.WIRELESS3 && requested.startsWith("ANC_")
+    private String supportedNoise(String requested) {
+        return link.protocol.model == Models.WIRELESS3 && requested.startsWith("ANC_")
                 ? "ANC_MAX" : requested;
+    }
+
+    private void writeNoise(final String requested, boolean automatic, final Done done) {
+        final String next = supportedNoise(requested);
         link.submit(new Link.Job() {
             @Override
             boolean run() {

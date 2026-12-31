@@ -1,5 +1,17 @@
 # Earshot Pro Android handout
 
+## 4.0.1 Final — development complete
+
+[Signed APK](https://raw.githubusercontent.com/Muzammil-patel019/Earshot-Air7Pro/fa85e39cbd22dff97385ffaa75b0b8c078e772ec/Earshot-Pro-4.0.1.apk) · [Release](https://github.com/Muzammil-patel019/Earshot-Air7Pro/releases/tag/v4.0.1) · branch `earshot-4-final` · version code 43 · package `io.github.muzammilpatel.air7pro.test7`.
+
+Use the direct APK and Android **Update** over the owner-tested 4.0.0. Preserve app data. The direct download and checksum are in `downloads/earshot-4-final`. The in-app checker only sees APK assets attached to releases, so use the link above. No new features or further development planned. The prior 4.0.0 release remains available. Android will normally prevent a downgrade in place.
+
+- Fixed portable export after a low-case alert by omitting the temporary alert latch. Validate exports before opening the destination. Combine valid local snapshots before rotating backups and when offering recovery, without changing live statistics until confirmed.
+- Respect manual ANC changes within a schedule, including control-only reconnects. Compare the actual supported ANC mode for Wireless 3. MindFlow waits for a delivered foreground start before stopping its service.
+- The four initial regression tests failed on 4.0.0 and passed with these fixes. All 24 Robolectric tests, 17 simulated UI scenarios and 331 synthetic protocol checks passed, along with standalone upgrade, history, battery, EQ, audio, timer and motion checks. Full release lint reported zero errors and the same 22 warnings as 4.0.0, including platform compatibility, portrait orientation, layout and resource advice.
+- Compared the signed APK against 4.0.0. All 37 WebView assets, native libraries and permissions are unchanged. Verified APK alignment, signing and version, then downloaded and verified the public file and checksum. No direct physical device or radio test of 4.0.1 was performed here.
+- APK SHA-256 `0b91d04fbafc78e62a1bb3c2e2b45aaf74b95b2770d5a0c5ae77e755021edbf1`. Signing certificate SHA-256 `c149eb914ff0bb202a64d41c7549419ce8fc88b09b0093d49285ece887d19cb6`.
+
 ## Final maintenance pass
 
 The owner confirmed 4.0.0 works on the iQOO 15. This is the final check of the existing feature set. Limit changes to verified defects and regression tests. Preserve the package, signing key, storage, controls and interface. Leave 4.0.0 available. Publish a patch only if fixes warrant a new APK.
