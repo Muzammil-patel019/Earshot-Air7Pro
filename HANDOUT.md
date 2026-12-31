@@ -1,5 +1,17 @@
 # Earshot Pro Android handout
 
+## 4.0.0 Stable
+
+[Signed Earshot-Pro-4.0.0.apk](https://raw.githubusercontent.com/Muzammil-patel019/Earshot-Air7Pro/12383f1785040883d984c8999c1dc083a1bdcbf2/Earshot-Pro-4.0.0.apk) · [GitHub release](https://github.com/Muzammil-patel019/Earshot-Air7Pro/releases/tag/v4.0.0) · version code 42 · package `io.github.muzammilpatel.air7pro.test7`.
+
+The owner reported that Beta 1 worked. The stable APK retains all Beta 1 executable code and assets. Only the version, launcher and widget label (Earshot Pro), and signature metadata changed. No permission, storage, migration or protocol changes. Use the APK link in the release description to update Beta 1 in place. Do not uninstall. Back up privately with Settings → App → Portable backup.
+
+- APK SHA-256 `684d7f131e9255e34f9e8bf2cce4dc66c7e26898ec90d686a7ac83116b9618c8`
+- Signing certificate SHA-256 `c149eb914ff0bb202a64d41c7549419ce8fc88b09b0093d49285ece887d19cb6`, same as Beta 1. Keep signing files outside Git.
+- Source branch `earshot-4-stable`. The download branch `downloads/earshot-4-stable` contains only the APK and checksum. The direct link was tested without authentication and the downloaded signature and checksum verified.
+- Passed Gradle release lint, 17 Robolectric tests, 17 simulated packaged UI scenarios, 331 synthetic protocol checks, saved history, backup, EQ, session, audio, battery and motion tests. Verified alignment, native library offsets and identity of DEX files, native libraries and all 37 WebView assets against Beta 1. The manifest differs only in version.
+- No direct physical device tests of this upgrade here. Confirm retained Stats after updating on Android 17. The Beta 1 limitations below still apply.
+
 ## 4.0 Stable intake before build
 
 The owner confirmed that the GitHub download and Beta 1 app worked on the iQOO 15. Promote f6e064c to 4.0.0, code 42, retaining the app ID, signing certificate, behavior and storage format. Compare the signed APK with Beta 1, rerun checks and verify a durable GitHub download. Install using Android Update because Beta 1 compares only the first three version components.

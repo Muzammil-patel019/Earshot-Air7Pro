@@ -2,7 +2,7 @@
 
 Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork adds a Racing Green realme Buds Air 7 Pro view and hardware profiles for seven models. It also offers media controls for other Bluetooth audio devices exposed by Android.
 
-**4.0.0-beta1** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
+**4.0.0 Stable** · Android 9 or newer · Application ID `io.github.muzammilpatel.air7pro.test7`
 
 <p align="center">
   <img width="23%" alt="Air 7 Pro battery screen" src="docs/pro-home.png">
@@ -13,9 +13,13 @@ Earshot Pro is an unofficial Android companion for Bluetooth earbuds. This fork 
 
 These previews use simulated data. The 3D display adapts Earshot's existing meshes using product photos as a guide. The dimensions and finishes are estimates. Air 7 Pro keeps its previous colour or Racing Green. Other Buds Air models start in Pearl White. The picker also offers Black, Sky Blue, Metallic Grey, Glory Beige and Fiery Red.
 
-## 4.0 Beta 1
+## 4.0 Stable
 
-Install over Test27. The application ID and signing certificate are unchanged. This beta includes the ML Kit native runtime for four CPU architectures. Language models download separately.
+[Download the signed Android APK from the 4.0.0 release](https://github.com/Muzammil-patel019/Earshot-Air7Pro/releases/tag/v4.0.0). Use the APK link in the release notes. The source archives are for developers.
+
+**Updating from Beta 1 or Test27** — Back up your data under Settings → App → Portable backup if available. Open the APK and tap **Update**. Keep the existing installation and app storage. Beta 1 compares only numeric version components and will not prompt for this release. Android checks the higher version code (42), the unchanged application ID and the matching signing certificate.
+
+This release preserves Beta 1 behavior and data formats. It includes the ML Kit runtime for four CPU architectures. Language models download separately.
 
 ### Getting started
 
