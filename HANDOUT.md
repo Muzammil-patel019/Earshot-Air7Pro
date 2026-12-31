@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## 4.0 Stable intake before build
+
+The owner confirmed that the GitHub download and Beta 1 app worked on the iQOO 15. Promote f6e064c to 4.0.0, code 42, retaining the app ID, signing certificate, behavior and storage format. Compare the signed APK with Beta 1, rerun checks and verify a durable GitHub download. Install using Android Update because Beta 1 compares only the first three version components.
+
 ## 4.0 Beta 1 release
 
 Earshot-Pro-4.0-Beta1.apk is 4.0.0-beta1, version code 41, package `io.github.muzammilpatel.air7pro.test7`. Install over Test27 without clearing storage. The signing certificate matches Test27. APK SHA-256 is `baeb3cc5d42a532644609c8a3e6675194cf8fd4e72b781440285fd964a62cbf9`. Keystore material remains outside Git.
