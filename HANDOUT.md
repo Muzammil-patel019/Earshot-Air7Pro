@@ -1,5 +1,9 @@
 # Earshot Pro Android handout
 
+## Final maintenance pass
+
+The owner confirmed 4.0.0 works on the iQOO 15. This is the final check of the existing feature set. Limit changes to verified defects and regression tests. Preserve the package, signing key, storage, controls and interface. Leave 4.0.0 available. Publish a patch only if fixes warrant a new APK.
+
 ## 4.0.0 Stable
 
 [Signed Earshot-Pro-4.0.0.apk](https://raw.githubusercontent.com/Muzammil-patel019/Earshot-Air7Pro/12383f1785040883d984c8999c1dc083a1bdcbf2/Earshot-Pro-4.0.0.apk) · [GitHub release](https://github.com/Muzammil-patel019/Earshot-Air7Pro/releases/tag/v4.0.0) · version code 42 · package `io.github.muzammilpatel.air7pro.test7`.
